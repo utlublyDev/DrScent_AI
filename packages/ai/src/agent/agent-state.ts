@@ -73,7 +73,7 @@ export interface AgentRequest {
   conversationId: string;
   /** The message being answered (already persisted by the inbound pipeline). */
   message: string;
-  language: 'ar' | 'en';
+  language: string;
   customer: CustomerContext;
   /** Recent turns, oldest first, already trimmed by the caller. */
   history: AgentMessage[];
@@ -87,7 +87,8 @@ export interface AgentRequest {
 
 export interface Classification {
   intent: Intent;
-  language: 'ar' | 'en';
+  /** ISO 639-1 code of the customer's latest message (ar, en, ru, fr...). */
+  language: string;
   confidence: number;
   /** Facts the agent would need but cannot verify from tools -> escalate. */
   requiresBusinessData: boolean;
@@ -121,7 +122,7 @@ export interface AgentResult {
   decision: Decision;
   intent: Intent;
   confidence: number;
-  language: 'ar' | 'en';
+  language: string;
   reply: string;
   escalationReason: string | null;
   /** What the tool actually returned this turn (0 = none / no tool ran). */
@@ -155,7 +156,9 @@ export interface AgentResult {
 
 export const classificationSchema = z.object({
   intent: z.enum(INTENTS),
-  language: z.enum(['ar', 'en']),
+  // The classifier reports the language of the customer's message; the graph normalises it
+  // to an ISO code so any language (not just Arabic/English) is accepted.
+  language: z.string().min(2).max(12),
   confidence: z.number().min(0).max(1),
   requiresBusinessData: z.boolean(),
   requiresHuman: z.boolean(),

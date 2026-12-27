@@ -12,6 +12,7 @@ import { VerificationService, looksLikeEmailAttempt } from '../verification/veri
 import { otpReply } from '../verification/otp-replies';
 import { MediaService } from '../media/media.service';
 import { WebchatService } from '../webchat/webchat.service';
+import { detectLanguageFromText } from '@drscent/ai';
 
 @Injectable()
 export class InboundService {
@@ -261,7 +262,7 @@ export class InboundService {
       // VerificationService - the agent never sees the code and can never approve one.
       const otpText = await this.handleVerificationMessage(session.tenantId, conversation.id, customer, msg.text);
       if (otpText) {
-        const language = customer.preferredLanguage === 'en' ? 'en' : 'ar';
+        const language = this.replyLanguage(msg.text, customer.preferredLanguage);
         await this.whatsapp
           .sendToConversation({
             tenantId: session.tenantId,
@@ -281,7 +282,7 @@ export class InboundService {
       // ("name at gmail dot com", "name @ gmail . com"). Ask for it typed exactly - the model
       // must never invent an address or claim that a code went out.
       if (looksLikeEmailAttempt(msg.text)) {
-        const language = customer.preferredLanguage === 'en' ? 'en' : 'ar';
+        const language = this.replyLanguage(msg.text, customer.preferredLanguage);
         await this.whatsapp
           .sendToConversation({
             tenantId: session.tenantId,
@@ -516,7 +517,7 @@ export class InboundService {
     customer: { id: string; preferredLanguage: string; status: string },
     text: string | null,
   ): Promise<string | null> {
-    const language = customer.preferredLanguage === 'en' ? 'en' : 'ar';
+    const language = this.replyLanguage(text, customer.preferredLanguage);
 
     const code = VerificationService.extractCode(text);
     if (code) {
@@ -559,6 +560,19 @@ export class InboundService {
     }
 
     return null;
+  }
+
+  /**
+   * The deterministic OTP copy exists in Arabic and English. Follow the language the
+   * customer actually wrote in (Arabic script -> Arabic, Latin script -> English) instead
+   * of the stored preference, so an Arabic message never gets an English code reply;
+   * other scripts fall back to the stored preference.
+   */
+  private replyLanguage(text: string | null | undefined, preferred: string): 'ar' | 'en' {
+    const detected = text ? detectLanguageFromText(text) : null;
+    if (detected === 'ar') return 'ar';
+    if (detected === 'en') return 'en';
+    return preferred === 'en' ? 'en' : 'ar';
   }
 
   /**

@@ -29,13 +29,34 @@ test('delivery EN quotes fee, threshold, ETA and COD in one answer', () => {
   assert.doesNotMatch(reply, /calculated at checkout/i);
 });
 
-test('delivery AR quotes the same numbers, with the market name in Arabic', () => {
+test('delivery AR quotes the same numbers entirely in Arabic (currency too)', () => {
   const reply = buildPolicyReply('ar', 'delivery', uae);
-  assert.match(reply, /التوصيل إلى الإمارات بـ AED 25\.00/);
-  assert.match(reply, /مجاني للطلبات فوق AED 250\.00/);
+  assert.match(reply, /التوصيل إلى الإمارات بـ 25\.00 درهم/);
+  assert.match(reply, /مجاني للطلبات فوق 250\.00 درهم/);
   assert.match(reply, /من 3 إلى 5 أيام عمل/);
   assert.match(reply, /الدفع عند الاستلام متاح/);
   assert.doesNotMatch(reply, /United Arab Emirates/);
+  // No Latin word at all: currency, option names and statuses are all Arabic.
+  assert.doesNotMatch(reply, /[A-Za-z]/);
+});
+
+test('delivery AR translates the Medusa option names, never pastes them', () => {
+  const reply = buildPolicyReply('ar', 'delivery', {
+    ...uae,
+    marketName: 'Saudi Arabia',
+    options: [
+      { name: 'Standard Delivery — Saudi Arabia', price: 'SAR 25.00' },
+      { name: 'Free Delivery — Saudi Arabia', price: 'SAR 0.00' },
+    ],
+    fee: null,
+    freeOver: null,
+    eta: null,
+    cod: null,
+  });
+  assert.match(reply, /خيارات التوصيل إلى السعودية/);
+  assert.match(reply, /التوصيل العادي/);
+  assert.match(reply, /توصيل مجاني/);
+  assert.doesNotMatch(reply, /[A-Za-z]/);
 });
 
 test('payment EN names COD and admits card is not enabled (no invented provider)', () => {
@@ -45,10 +66,31 @@ test('payment EN names COD and admits card is not enabled (no invented provider)
   assert.doesNotMatch(reply, /tabby|tamara|visa|mastercard/i);
 });
 
-test('payment AR says card is not enabled yet', () => {
+test('payment AR names the enabled card provider in Arabic, no Latin labels', () => {
+  const reply = buildPolicyReply('ar', 'payment', {
+    ...uae,
+    marketName: 'Saudi Arabia',
+    methods: ['Cash on delivery', 'Card'],
+  });
+  assert.match(reply, /الدفع عند الاستلام/);
+  assert.match(reply, /البطاقة/);
+  assert.doesNotMatch(reply, /[A-Za-z]/);
+});
+
+test('payment AR with COD only says card is not enabled yet, in Arabic', () => {
   const reply = buildPolicyReply('ar', 'payment', { ...uae, methods: ['Cash on delivery'] });
   assert.match(reply, /الدفع عند الاستلام/);
   assert.match(reply, /البطاقة غير مفعّل حالياً/);
+  assert.doesNotMatch(reply, /[A-Za-z]/);
+});
+
+test('COD switched off in Arabic stays Arabic', () => {
+  const reply = buildPolicyReply('ar', 'delivery', {
+    ...uae,
+    cod: { available: false, fee: null },
+  });
+  assert.match(reply, /الدفع عند الاستلام غير متاح/);
+  assert.doesNotMatch(reply, /[A-Za-z]/);
 });
 
 test('a configured COD fee is quoted, not hidden', () => {

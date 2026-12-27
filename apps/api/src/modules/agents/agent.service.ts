@@ -171,6 +171,7 @@ export class AgentService {
           intent: result.intent,
           confidence: Number(result.confidence.toFixed(3)),
           escalationReason: result.escalationReason,
+          language: result.language,
           model: result.model,
           latencyMs: result.latencyMs,
           calls: result.usage.calls,
@@ -236,8 +237,11 @@ export class AgentService {
     if (options.send) {
       // Voice stays WhatsApp-only: mirroring a voice note is meaningless in a browser, and the
       // dispatcher refuses it rather than silently degrading, so the decision is made here.
-      if (options.asVoice && this.outbound.supportsVoice(conversation.channel)) {
-        const voice = await this.media.synthesize(reply, result.language);
+      // The TTS voices are Arabic and English only: another language is sent as text rather
+      // than read aloud with the wrong voice.
+      const voiceLanguage = result.language === 'ar' || result.language === 'en';
+      if (options.asVoice && voiceLanguage && this.outbound.supportsVoice(conversation.channel)) {
+        const voice = await this.media.synthesize(reply, result.language as 'ar' | 'en');
         if (voice) {
           const sent = await this.outbound.send(tenantId, conversationId, {
             kind: 'voice',

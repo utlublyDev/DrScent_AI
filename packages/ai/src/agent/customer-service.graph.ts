@@ -22,6 +22,7 @@ import {
   buildSystemPrompt,
 } from './prompts';
 import { planTurn, type TurnPlan } from './plan';
+import { baseLanguage, findLanguageViolations, languageName, normalizeLanguageCode } from './language';
 import type { BusinessFacts, CommerceTools, ProductFact } from './tools';
 import type { ProductCard } from './agent-state';
 
@@ -246,14 +247,14 @@ export class CustomerServiceGraph {
         promptTokens: response.usage_metadata?.input_tokens ?? 0,
         completionTokens: response.usage_metadata?.output_tokens ?? 0,
       });
-      classification = parseClassification(contentToText(response.content), request.language);
+      classification = parseClassification(contentToText(response.content), request);
     }
 
     return {
       classification:
         classification ?? {
           intent: 'other',
-          language: request.language,
+          language: normalizeLanguageCode(undefined, request.language, request.message),
           confidence: 0,
           requiresBusinessData: true,
           requiresHuman: true,
@@ -367,9 +368,10 @@ export class CustomerServiceGraph {
         // Order data is identity-bound: without a verified email the only correct answer is
         // to ask for one. Written in code so the model can never skip the check.
         if (!emailVerified) {
+          const language = state.classification?.language ?? state.request.language;
           return {
             decision: 'answer',
-            reply: buildNeedEmailReply(state.request.language),
+            reply: await this.localizeFixed(buildNeedEmailReply(language), language),
             escalationReason: null,
           };
         }
@@ -410,20 +412,58 @@ export class CustomerServiceGraph {
     const request = state.request;
     const classification = state.classification as Classification;
     const facts = state.facts;
+    // The reply follows the language of the customer's latest message (what the classifier
+    // read), not the stored profile preference - that mismatch was why Arabic messages could
+    // be answered in English and vice versa.
+    const language = classification.language;
+    const languageLabel = languageName(language);
 
-    const response = await this.model.invoke([
-      { role: 'system', content: buildSystemPrompt(request, { businessData: Boolean(facts && !facts.empty) }) },
+    const prompt = facts
+      ? buildAnswerPromptWithFacts(request, classification, facts, language)
+      : buildAnswerPrompt(request, classification, language);
+    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+      { role: 'system', content: buildSystemPrompt(request, { businessData: Boolean(facts && !facts.empty), language }) },
       ...request.history.map((m) => ({
         role: m.role === 'customer' ? ('user' as const) : ('assistant' as const),
         content: m.content,
       })),
-      {
-        role: 'user',
-        content: facts ? buildAnswerPromptWithFacts(request, classification, facts) : buildAnswerPrompt(request, classification),
-      },
-    ]);
+      { role: 'user', content: prompt },
+    ];
 
-    const text = (typeof response.content === 'string' ? response.content : JSON.stringify(response.content)).trim();
+    let response = await this.model.invoke(messages);
+    let usage = addUsage(state.usage, {
+      promptTokens: response.usage_metadata?.input_tokens ?? 0,
+      completionTokens: response.usage_metadata?.output_tokens ?? 0,
+    });
+    let text = contentToText(response.content).trim();
+
+    // Deterministic guard: a reply that leaked words from another language is repaired
+    // before it can reach the customer, never sent mixed.
+    const violations = findLanguageViolations(text, language);
+    if (text && violations.length > 0 && response.response_metadata?.finish_reason !== 'length') {
+      const repair = await this.model.invoke([
+        ...messages,
+        { role: 'assistant', content: text },
+        {
+          role: 'user',
+          content:
+            `Your reply was not written only in ${languageLabel}: it contains foreign words (${violations.join(', ')}). ` +
+            `Rewrite the SAME answer entirely in ${languageLabel}: translate every product name, size, order status, ` +
+            `delivery/payment term, city, currency and the brand. Leave only numbers, order numbers, e-mail addresses ` +
+            `and URLs as written. Output only the corrected reply.`,
+        },
+      ]);
+      usage = addUsage(usage, {
+        promptTokens: repair.usage_metadata?.input_tokens ?? 0,
+        completionTokens: repair.usage_metadata?.output_tokens ?? 0,
+      });
+      const repaired = contentToText(repair.content).trim();
+      if (repaired && repair.response_metadata?.finish_reason !== 'length') {
+        text = repaired;
+        response = repair;
+      }
+    }
+
     // An empty or truncated reply must never reach the customer: an empty WhatsApp
     // message looks like the bot broke. Fall back to the deterministic holding reply
     // and let a human own the thread.
@@ -431,21 +471,14 @@ export class CustomerServiceGraph {
       return {
         decision: 'escalate',
         escalationReason: text ? 'answer_truncated' : 'answer_empty',
-        reply: buildEscalationReply(request.language, classifyReason(classification, request)),
-        usage: addUsage(state.usage, {
-          promptTokens: response.usage_metadata?.input_tokens ?? 0,
-          completionTokens: response.usage_metadata?.output_tokens ?? 0,
-        }),
+        reply: await this.localizeFixed(
+          buildEscalationReply(language, classifyReason(classification, request)),
+          language,
+        ),
+        usage,
       };
     }
-    return {
-      decision: 'answer',
-      reply: text,
-      usage: addUsage(state.usage, {
-        promptTokens: response.usage_metadata?.input_tokens ?? 0,
-        completionTokens: response.usage_metadata?.output_tokens ?? 0,
-      }),
-    };
+    return { decision: 'answer', reply: text, usage };
   }
 
   /**
@@ -453,15 +486,19 @@ export class CustomerServiceGraph {
    * hand-off. Used when a tool found nothing, when the city is missing for a policy answer,
    * and for offers when no promotion is live.
    */
-  private clarify(state: AgentState): Partial<AgentState> {
+  private async clarify(state: AgentState): Promise<Partial<AgentState>> {
     const plan = state.plan as TurnPlan | null;
     const language = state.classification?.language ?? state.request.language;
+    const isAr = baseLanguage(language) === 'ar';
 
     if (plan?.action === 'policy' && state.facts?.policy) {
       return {
         decision: 'answer',
         escalationReason: null,
-        reply: buildPolicyReply(language, state.facts.policy.topic, state.facts.policy),
+        reply: await this.localizeFixed(
+          buildPolicyReply(language, state.facts.policy.topic, state.facts.policy),
+          language,
+        ),
       };
     }
 
@@ -471,10 +508,12 @@ export class CustomerServiceGraph {
       return {
         decision: 'answer',
         escalationReason: null,
-        reply:
-          language === 'ar'
+        reply: await this.localizeFixed(
+          isAr
             ? 'ما فيه عروض أو تخفيضات شغّالة حالياً. وهذي الأكثر مبيعاً عندنا اليوم:'
             : 'There are no offers or discounts running right now. These are our best sellers today:',
+          language,
+        ),
       };
     }
 
@@ -482,21 +521,22 @@ export class CustomerServiceGraph {
     return {
       decision: 'answer',
       escalationReason: null,
-      reply: buildClarifyReply(language, kind, plan?.policyTopic),
+      reply: await this.localizeFixed(buildClarifyReply(language, kind, plan?.policyTopic), language),
     };
   }
 
-  private escalate(state: AgentState): Partial<AgentState> {
+  private async escalate(state: AgentState): Promise<Partial<AgentState>> {
     const request = state.request;
     const classification = state.classification;
     const facts = state.facts;
+    const language = classification?.language ?? request.language;
     // An empty tool result gets its own honest reply, not the generic holding line.
     if (facts?.empty && state.security?.verdict !== 'suspicious') {
       const kind = facts.kind === 'orders' ? ('orders' as const) : ('products' as const);
       return {
         decision: 'escalate',
         escalationReason: facts.kind === 'orders' ? 'order_not_found' : 'product_not_found',
-        reply: buildNoDataReply(classification?.language ?? request.language, kind),
+        reply: await this.localizeFixed(buildNoDataReply(language, kind), language),
       };
     }
     const reason =
@@ -505,8 +545,35 @@ export class CustomerServiceGraph {
       decision: 'escalate',
       escalationReason: reason,
       // Deterministic holding message: no model, no invented facts.
-      reply: buildEscalationReply(classification?.language ?? request.language, reason),
+      reply: await this.localizeFixed(buildEscalationReply(language, reason), language),
     };
+  }
+
+  /**
+   * The fixed replies (escalation, clarification, OTP ask, policy) exist in Arabic and
+   * English only. For any other language the English sentence is translated by the model
+   * once, so a Russian or French customer never receives English copy.
+   */
+  private async localizeFixed(text: string, language: string): Promise<string> {
+    const base = baseLanguage(language);
+    if (base === 'ar' || base === 'en') return text;
+    const languageLabel = languageName(language);
+    try {
+      const response = await this.model.invoke([
+        {
+          role: 'system',
+          content:
+            `Translate the message into ${languageLabel}. Output ONLY the translation, written entirely in ${languageLabel}. ` +
+            `Translate every word including product names, brand and status words. Keep numbers, order numbers, ` +
+            `e-mail addresses and URLs exactly as written. Do not leave any English or Arabic word in the output.`,
+        },
+        { role: 'user', content: text },
+      ]);
+      const out = contentToText(response.content).trim();
+      return out && findLanguageViolations(out, language).length === 0 ? out : out || text;
+    } catch {
+      return text;
+    }
   }
 }
 
@@ -565,12 +632,17 @@ function extractJsonObject(text: string): unknown | null {
   }
 }
 
-function parseClassification(text: string, fallbackLanguage: 'ar' | 'en'): Classification | null {
+function parseClassification(text: string, request: Pick<AgentState['request'], 'language' | 'message'>): Classification | null {
   const json = extractJsonObject(text);
   if (!json) return null;
   const parsed = classificationSchema.safeParse(json);
   if (!parsed.success) return null;
-  return { ...parsed.data, language: parsed.data.language ?? fallbackLanguage };
+  return {
+    ...parsed.data,
+    // Normalise whatever the classifier said ("Arabic", "ar-SA", "ru") into a validated ISO
+    // code; fall back to the script of the customer's message, never blindly to the profile.
+    language: normalizeLanguageCode(parsed.data.language, request.language, request.message),
+  };
 }
 
 function contentToText(content: unknown): string {
