@@ -94,6 +94,9 @@ export const envSchema = z.object({
   MEDUSA_CURRENCY: z.string().length(3).default('aed'),
   /** Public storefront base URL, used to link a product the agent recommends. */
   STOREFRONT_URL: z.string().url().optional(),
+  // Comma-separated product handles. Only consulted when Medusa has no best-seller collection
+  // and no order history to rank - see docs/PHASE14-REPORT.md (Fix A).
+  BEST_SELLER_HANDLES: z.string().default(''),
 
   /**
    * Outbound email for OTP delivery. Without SMTP_HOST the platform falls back to the

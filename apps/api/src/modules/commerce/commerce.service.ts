@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { CommerceTools, OrderFact, ProductFact } from '@drscent/ai';
+import type { BestSellerSource, CommerceTools, OrderFact, ProductFact, ProductSearchResult } from '@drscent/ai';
 import { formatMajorUnits } from '@drscent/shared';
+import { singularize } from '@drscent/ai';
 import { AppConfig } from '../../config/app-config.service';
 
 interface MedusaVariant {
@@ -16,8 +17,26 @@ interface MedusaProduct {
   handle?: string;
   /** Absolute product image; the web widget renders it on the card. */
   thumbnail?: string | null;
+  status?: string | null;
   variants?: MedusaVariant[] | null;
 }
+
+interface MedusaShippingOption {
+  id?: string;
+  name?: string;
+  prices?: Array<{ amount?: number; currency_code?: string }> | null;
+}
+
+interface MedusaRegion {
+  id?: string;
+  name?: string;
+  currency_code?: string;
+  payment_providers?: Array<{ id?: string; is_enabled?: boolean }> | null;
+}
+
+/** Product fields every card needs - one shape for search, best sellers and offers. */
+const PRODUCT_FIELDS =
+  'id,title,handle,thumbnail,status,*variants.id,*variants.title,*variants.sku,*variants.prices';
 
 interface MedusaOrder {
   id?: string;
@@ -96,26 +115,7 @@ export class CommerceService implements CommerceTools {
 
     const products = [...seen.values()].slice(0, 5);
     if (products.length === 0) return { products: [], ...(interpretedAs ? { interpretedAs } : {}) };
-
-    const facts: ProductFact[] = [];
-    for (const product of products) {
-      const variant = (product.variants ?? [])[0];
-      const price = this.priceFor(variant);
-      const available = variant?.sku ? await this.availableFor(variant.sku) : null;
-      facts.push({
-        title: product.title ?? '(untitled)',
-        handle: product.handle ?? '',
-        price: price === null ? 'price on request' : `${this.currency.toUpperCase()} ${price.toFixed(2)}`,
-        currency: this.currency,
-        inStock: available === null ? true : available > 0,
-        sku: variant?.sku ?? null,
-        variant: variant?.title ?? null,
-        url: product.handle ? `${this.config.storefrontUrl ?? ''}/product/${product.handle}`.replace(/^\/product/, '/product') : null,
-        imageUrl: product.thumbnail ?? null,
-        variantId: variant?.id ?? null,
-      });
-    }
-    return { products: facts, ...(interpretedAs ? { interpretedAs } : {}) };
+    return { products: await this.toProductFacts(products), ...(interpretedAs ? { interpretedAs } : {}) };
   }
 
   // ------------------------------------------------------------------ orders
@@ -180,6 +180,166 @@ export class CommerceService implements CommerceTools {
       }));
   }
 
+
+  // ------------------------------------------------------- discovery (Phase 14)
+
+  /**
+   * Products the agent must never recommend: verification fixtures and Medusa's demo seeds.
+   * They are still in this catalogue and they dominate the order table, so a raw
+   * "top sellers by units" ranking would have recommended "Phase 2 Verification Product"
+   * to a paying customer.
+   */
+  private static readonly TEST_PRODUCT =
+    /\b(verification|verify|test\s*product|dummy|sample\s*product|medusa\s*(t-?shirt|shorts|sweatpants|sweatshirt|sweatpants))\b/i;
+
+  /**
+   * Curated best sellers, in a fixed order of honesty:
+   *   1. a real Medusa collection named best-sellers/featured/popular (the owner's ranking),
+   *   2. units actually sold in recent orders (fixtures and demo products excluded),
+   *   3. the configured handle list (BEST_SELLER_HANDLES), for a shop with no sales history.
+   * `source` is journaled, so nobody mistakes a hand-picked list for sales data.
+   */
+  async bestSellers(options?: { limit?: number }): Promise<ProductSearchResult & { source: BestSellerSource }> {
+    if (!this.enabled) throw new Error('commerce disabled');
+    const limit = Math.min(Math.max(options?.limit ?? 5, 1), 8);
+
+    const fromCollection = await this.bestSellersFromCollection(limit).catch(() => []);
+    if (fromCollection.length) return { products: fromCollection, source: 'collection' };
+
+    const fromSales = await this.bestSellersFromSales(limit).catch(() => []);
+    if (fromSales.length) return { products: fromSales, source: 'sales' };
+
+    const fromConfig = await this.bestSellersFromConfig(limit).catch(() => []);
+    if (fromConfig.length) return { products: fromConfig, source: 'config' };
+
+    return { products: [], source: 'none' };
+  }
+
+  private async bestSellersFromCollection(limit: number): Promise<ProductFact[]> {
+    const body = await this.get<{ collections?: Array<{ id?: string; title?: string; handle?: string }> }>(
+      '/admin/collections',
+      { limit: '50', fields: 'id,title,handle' },
+    );
+    const named = /best[\s-]?sell|bestseller|featured|popular/i;
+    const collection = (body.collections ?? []).find((c) => named.test(c.handle ?? '') || named.test(c.title ?? ''));
+    if (!collection?.id) return [];
+    const res = await this.get<{ products?: MedusaProduct[] }>('/admin/products', {
+      collection_id: collection.id,
+      limit: String(limit),
+      fields: PRODUCT_FIELDS,
+    });
+    return this.toProductFacts((res.products ?? []).filter((p) => p.status !== 'draft' && !CommerceService.TEST_PRODUCT.test(p.title ?? '')));
+  }
+
+  private async bestSellersFromSales(limit: number): Promise<ProductFact[]> {
+    const orders = await this.get<{
+      orders?: Array<{
+        status?: string;
+        items?: Array<{ product_id?: string; title?: string | null; quantity?: number }> | null;
+      }>;
+    }>('/admin/orders', {
+      limit: '150',
+      order: '-created_at',
+      fields: 'id,status,*items.product_id,*items.title,*items.quantity',
+    });
+
+    const units = new Map<string, number>();
+    for (const order of orders.orders ?? []) {
+      if (order.status === 'canceled') continue;
+      for (const item of order.items ?? []) {
+        if (!item.product_id || CommerceService.TEST_PRODUCT.test(item.title ?? '')) continue;
+        units.set(item.product_id, (units.get(item.product_id) ?? 0) + Number(item.quantity ?? 0));
+      }
+    }
+    if (units.size === 0) return [];
+
+    const rank = new Map([...units.entries()].sort((a, b) => b[1] - a[1]));
+    const res = await this.get<{ products?: MedusaProduct[] }>('/admin/products', {
+      limit: '100',
+      fields: PRODUCT_FIELDS,
+    });
+    const byId = new Map((res.products ?? []).map((p) => [p.id, p]));
+    const ordered = [...rank.keys()]
+      .map((id) => byId.get(id))
+      .filter((p): p is MedusaProduct => Boolean(p) && p!.status !== 'draft' && !CommerceService.TEST_PRODUCT.test(p!.title ?? ''));
+    return this.toProductFacts(ordered.slice(0, limit));
+  }
+
+  private async bestSellersFromConfig(limit: number): Promise<ProductFact[]> {
+    const handles = (this.config.bestSellerHandles ?? [])
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, limit);
+    if (handles.length === 0) return [];
+    const res = await this.get<{ products?: MedusaProduct[] }>('/admin/products', { limit: '100', fields: PRODUCT_FIELDS });
+    const byHandle = new Map((res.products ?? []).map((p) => [(p.handle ?? '').toLowerCase(), p]));
+    const ordered = handles
+      .map((h) => byHandle.get(h))
+      .filter((p): p is MedusaProduct => Boolean(p) && p!.status !== 'draft');
+    return this.toProductFacts(ordered);
+  }
+
+  /**
+   * Products a live promotion actually applies to. No active promotion means an empty list -
+   * the agent says there is no offer running rather than inventing a discount.
+   */
+  async offers(options?: { limit?: number }): Promise<ProductSearchResult & { source: string }> {
+    if (!this.enabled) throw new Error('commerce disabled');
+    const limit = Math.min(Math.max(options?.limit ?? 5, 1), 8);
+    const body = await this.get<{
+      promotions?: Array<{
+        id?: string;
+        code?: string;
+        status?: string;
+        application_method?: { target_rules?: Array<{ attribute?: string; values?: string[] }> | null } | null;
+      }>;
+    }>('/admin/promotions', {
+      limit: '50',
+      fields: 'id,code,status,application_method.target_rules.attribute,application_method.target_rules.values',
+    });
+
+    const live = (body.promotions ?? []).filter((p) => p.status === 'active');
+    if (live.length === 0) return { products: [], source: 'none' };
+
+    const productIds = new Set<string>();
+    for (const promo of live) {
+      for (const rule of promo.application_method?.target_rules ?? []) {
+        if (!/product/i.test(rule.attribute ?? '')) continue;
+        for (const value of rule.values ?? []) productIds.add(value);
+      }
+    }
+    if (productIds.size === 0) return { products: [], source: 'none' };
+
+    const res = await this.get<{ products?: MedusaProduct[] }>('/admin/products', { limit: '100', fields: PRODUCT_FIELDS });
+    const discounted = (res.products ?? []).filter(
+      (p) => p.id && productIds.has(p.id) && p.status !== 'draft' && !CommerceService.TEST_PRODUCT.test(p.title ?? ''),
+    );
+    return { products: await this.toProductFacts(discounted.slice(0, limit)), source: 'promotion' };
+  }
+
+  /** Product rows -> cards. One projection, so every path shows the same real data. */
+  private async toProductFacts(products: MedusaProduct[]): Promise<ProductFact[]> {
+    const facts: ProductFact[] = [];
+    for (const product of products) {
+      const variant = (product.variants ?? [])[0];
+      const price = this.priceFor(variant);
+      const available = variant?.sku ? await this.availableFor(variant.sku) : null;
+      facts.push({
+        title: product.title ?? '(untitled)',
+        handle: product.handle ?? '',
+        price: price === null ? 'price on request' : `${this.currency.toUpperCase()} ${price.toFixed(2)}`,
+        currency: this.currency,
+        inStock: available === null ? true : available > 0,
+        sku: variant?.sku ?? null,
+        variant: variant?.title ?? null,
+        url: product.handle ? `${this.config.storefrontUrl ?? ''}/product/${product.handle}` : null,
+        imageUrl: product.thumbnail ?? null,
+        variantId: variant?.id ?? null,
+      });
+    }
+    return facts;
+  }
+
   // ----------------------------------------------------------------- helpers
 
   /** Product words to try, best first: the caller's keywords, then single words. */
@@ -201,12 +361,25 @@ export class CommerceService implements CommerceTools {
    * The catalogue itself is not going to carry those misspellings, so they are mapped here.
    */
   private canonicalProductWords(text: string): string {
-    return text
+    const mapped = text
       .replace(/\b(audi|odie|odi|oudi|oodi|oody|audy|al\s*oudi)\b/gi, 'oudy')
       .replace(/\b(aero?\s*sol|erozol|air\s*sol)\b/gi, 'aerosol')
-      .replace(/\b(deff?user|diffusor)\b/gi, 'diffuser')
+      .replace(/\b(deff?user|diffusor|diffus[a-z]*)\b/gi, 'diffuser')
       .replace(/\b(humidif+ier|humedifier)\b/gi, 'humidifier')
-      .replace(/\b(fabric\s*sprey|fabrik\s*spray)\b/gi, 'fabric spray');
+      .replace(/\b(fabric\s*sprey|fabrik\s*spray)\b/gi, 'fabric spray')
+      // Arabic product nouns, so a customer writing only Arabic still reaches the English
+      // catalogue instead of being told the product does not exist.
+      .replace(/(جهاز|اجهزه|أجهزة|ديفيوزر|دفيوزر)\s*(تعطير|تعطيري)?/g, 'diffuser')
+      .replace(/(بخاخ|سبراي|سبريه)\s*(اقمشه|أقمشة|قماش)?/g, 'fabric spray')
+      .replace(/(زيت|زيوت)\s*(عطري|عطرية|عطر)?/g, 'aroma oil')
+      .replace(/(عطر|عطور)(?!ي)/g, 'perfume')
+      .replace(/(شمعه|شموع)/g, 'candle')
+      .replace(/(هديه|هدايا)/g, 'gift set');
+    // "diffusers" matches nothing in Medusa's literal `q` search; the singular does.
+    return mapped
+      .split(/\s+/)
+      .map((word) => (/^[a-z]+$/i.test(word) && word.length > 4 ? singularize(word) : word))
+      .join(' ');
   }
 
   private priceFor(variant: MedusaVariant | undefined): number | null {

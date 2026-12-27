@@ -119,6 +119,13 @@ export class AppConfig {
   get storefrontUrl(): string | undefined {
     return this.config.get('STOREFRONT_URL', { infer: true });
   }
+  /** Manual best-seller list, used only when the store has neither a collection nor sales. */
+  get bestSellerHandles(): string[] {
+    return (this.config.get('BEST_SELLER_HANDLES', { infer: true }) ?? '')
+      .split(',')
+      .map((h) => h.trim())
+      .filter(Boolean);
+  }
 
   // --- email + OTP -----------------------------------------------------------
   get smtpHost(): string | undefined {
