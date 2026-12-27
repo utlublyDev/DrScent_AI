@@ -7,6 +7,18 @@
  * in this shape, the answer node escalates instead of guessing.
  */
 
+/** One purchasable option of a product (size, scent, colour) - real rows from the store. */
+export interface ProductVariantFact {
+  id: string;
+  /** Option name as the store names it ("50 ml", "S / Black"). */
+  title: string;
+  /** Formatted for the customer, e.g. "AED 19.95". */
+  price: string;
+  currency: string;
+  inStock: boolean;
+  sku: string | null;
+}
+
 export interface ProductFact {
   title: string;
   handle: string;
@@ -22,6 +34,12 @@ export interface ProductFact {
   imageUrl?: string | null;
   /** Medusa variant id, so the widget can deep-link straight to the right variant. */
   variantId?: string | null;
+  /**
+   * Every purchasable variant, in store order (Phase 15). A card with more than one entry
+   * opens an in-chat picker so the shopper chooses the size/scent and quantity before the
+   * line is created; a single-variant card adds straight to the cart.
+   */
+  variants?: ProductVariantFact[];
 }
 
 export interface OrderFact {

@@ -520,6 +520,7 @@ function toProductCard(p: ProductFact): ProductCard {
     variantId: p.variantId ?? null,
     url: p.url,
     inStock: p.inStock,
+    ...(p.variants?.length ? { variants: p.variants.map((v) => ({ ...v })) } : {}),
   };
 }
 

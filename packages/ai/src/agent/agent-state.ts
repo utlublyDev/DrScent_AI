@@ -113,6 +113,8 @@ export interface ProductCard {
   variantId: string | null;
   url: string | null;
   inStock: boolean;
+  /** All purchasable variants (Phase 15): the widget shows a picker when there is more than one. */
+  variants?: Array<{ id: string; title: string; price: string; currency: string; inStock: boolean; sku: string | null }>;
 }
 
 export interface AgentResult {

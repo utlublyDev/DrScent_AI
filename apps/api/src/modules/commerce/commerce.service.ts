@@ -1,5 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { BestSellerSource, CommerceTools, OrderFact, PolicyFact, ProductFact, ProductSearchResult } from '@drscent/ai';
+import type {
+  BestSellerSource,
+  CommerceTools,
+  OrderFact,
+  PolicyFact,
+  ProductFact,
+  ProductSearchResult,
+  ProductVariantFact,
+} from '@drscent/ai';
 import { formatMajorUnits } from '@drscent/shared';
 import { singularize } from '@drscent/ai';
 import { AppConfig } from '../../config/app-config.service';
@@ -384,9 +392,25 @@ export class CommerceService implements CommerceTools {
   private async toProductFacts(products: MedusaProduct[]): Promise<ProductFact[]> {
     const facts: ProductFact[] = [];
     for (const product of products) {
-      const variant = (product.variants ?? [])[0];
+      const rows = (product.variants ?? []).filter((v) => v.id);
+      const variant = rows[0];
       const price = this.priceFor(variant);
       const available = variant?.sku ? await this.availableFor(variant.sku) : null;
+      // Phase 15: the card carries every purchasable variant, each with its own price and
+      // stock, so the widget can open an in-chat size/qty picker instead of guessing one.
+      const variants: ProductVariantFact[] = [];
+      for (const row of rows.slice(0, 8)) {
+        const rowPrice = this.priceFor(row);
+        const rowAvailable = row === variant ? available : row.sku ? await this.availableFor(row.sku) : null;
+        variants.push({
+          id: String(row.id),
+          title: row.title ?? 'Standard',
+          price: rowPrice === null ? 'price on request' : `${this.currency.toUpperCase()} ${rowPrice.toFixed(2)}`,
+          currency: this.currency,
+          inStock: rowAvailable === null ? true : rowAvailable > 0,
+          sku: row.sku ?? null,
+        });
+      }
       facts.push({
         title: product.title ?? '(untitled)',
         handle: product.handle ?? '',
@@ -398,6 +422,7 @@ export class CommerceService implements CommerceTools {
         url: product.handle ? `${this.config.storefrontUrl ?? ''}/product/${product.handle}` : null,
         imageUrl: product.thumbnail ?? null,
         variantId: variant?.id ?? null,
+        ...(variants.length ? { variants } : {}),
       });
     }
     return facts;
