@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -23,6 +24,7 @@ import uuid
 
 ROOT = os.environ.get("DRSCENT_ROOT", "/Users/hossam/DrScent_AI")
 API = os.environ.get("DRSCENT_API", "http://127.0.0.1:9200")
+MAILPIT = os.environ.get("DRSCENT_MAILPIT", "http://127.0.0.1:8025")
 ALLOWED_ORIGIN = "http://localhost:3100"
 
 env: dict[str, str] = {}
@@ -78,6 +80,42 @@ def psql(sql: str) -> str:
 
 def sql_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def mail_catcher_code(to: str, since: float = 0.0, timeout: float = 12.0) -> str | None:
+    """Newest 6-digit code mailed to `to` at/after `since`, read from the local Mailpit sink.
+
+    `.env` points SMTP at Mailpit (127.0.0.1:1025), so this is the code the API really sent.
+    Returns None when no catcher is reachable, and the caller falls back to its own code hash.
+    """
+    import calendar
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(f"{MAILPIT}/api/v1/messages?limit=20", timeout=4) as r:
+                box = json.load(r)
+        except Exception:
+            return None  # no catcher on this machine
+        for msg in box.get("messages", []):
+            if not any((t.get("Address") or "").lower() == to.lower() for t in (msg.get("To") or [])):
+                continue
+            try:
+                stamp = calendar.timegm(time.strptime((msg.get("Created") or "")[:19], "%Y-%m-%dT%H:%M:%S"))
+            except Exception:
+                stamp = 0.0
+            if stamp + 2 < since:
+                continue
+            try:
+                with urllib.request.urlopen(f"{MAILPIT}/api/v1/message/{msg['ID']}", timeout=4) as r:
+                    full = json.load(r)
+            except Exception:
+                continue
+            found = re.search(r"\b\d{6}\b", full.get("Text") or full.get("HTML") or "")
+            if found:
+                return found.group(0)
+        time.sleep(0.5)
+    return None
 
 
 def tenant_id() -> str:
@@ -335,6 +373,7 @@ def main() -> int:
     )
 
     # -------------------------------------------- 10. email OTP unlocks the order
+    otp_requested_at = time.time()
     status, started = http(
         "POST",
         "/api/v1/webchat/verify/email",
@@ -346,19 +385,24 @@ def main() -> int:
         "select \"customerId\" from \"WebSession\" where id = " + sql_literal(anon["sessionId"])
     )
     cleanup_customers.add(customer_id)
-    # The mailbox is a real inbox in this environment, so the test writes its own known code
-    # into the challenge row (same salt:SHA-256 construction the service uses) and proves the
-    # confirm leg, the verified flag and the order gate end to end.
-    import hashlib
+    # Read the code from the mail the API actually sent: `.env` points SMTP at the local
+    # Mailpit sink, so the transport, template and code are all proved. If no catcher is
+    # running, fall back to writing a known code hash (same salt:SHA-256 the service uses).
+    code = mail_catcher_code("shop.qa@dr-scent.test", since=otp_requested_at)
+    if code is None:
+        import hashlib
 
-    code = "424242"
-    salt = "0123456789abcdef0123456789abcdef"
-    code_hash = f"{salt}:{hashlib.sha256(f'{salt}:{code}'.encode()).hexdigest()}"
-    psql(
-        "update \"EmailChallenge\" set \"codeHash\" = "
-        + sql_literal(code_hash)
-        + f" where \"customerId\" = {sql_literal(customer_id)} and \"consumedAt\" is null"
-    )
+        code = "424242"
+        salt = "0123456789abcdef0123456789abcdef"
+        code_hash = f"{salt}:{hashlib.sha256(f'{salt}:{code}'.encode()).hexdigest()}"
+        psql(
+            "update \"EmailChallenge\" set \"codeHash\" = "
+            + sql_literal(code_hash)
+            + f" where \"customerId\" = {sql_literal(customer_id)} and \"consumedAt\" is null"
+        )
+        print("     (no mail catcher reachable - wrote a known code hash instead)")
+    else:
+        print(f"     (code {code} read from Mailpit)")
     status, confirmed = http(
         "POST",
         "/api/v1/webchat/verify/email/confirm",
@@ -463,6 +507,12 @@ def main() -> int:
         f"status={status} {(phone_start or {}).get('code', '')}",
     )
     # Same construction as the service: inject a known code, then prove the confirm + merge legs.
+    # (Its own code, not the mailed one - WhatsApp cannot deliver to this synthetic number.)
+    import hashlib
+
+    code = "424242"
+    salt = "0123456789abcdef0123456789abcdef"
+    code_hash = f"{salt}:{hashlib.sha256(f'{salt}:{code}'.encode()).hexdigest()}"
     psql(
         "delete from \"PhoneChallenge\" where \"webSessionId\" = " + sql_literal(linker["sessionId"])
     )

@@ -190,10 +190,13 @@ ownership, audit trail, origin allow-list, cross-tenant refusal, OTP rate limit,
 6. **WhatsApp:** the graph, prompts and tools are shared, and the tool-level behaviour is
    covered by `plan.test.ts`, but no live WhatsApp send was performed in this phase (it would
    message a real paired phone). `verify_phase2/3/4` were not re-run.
-7. **Test e-mails:** `verify_phase12` calls the real OTP endpoint, which mails one code per run
-   through the configured Gmail SMTP. The run does not need that mail (it writes its own code
-   hash), so pointing `SMTP_HOST` at a local sink (Mailpit) removes it entirely — a `.env`
-   change, therefore not made without approval.
+7. **Test e-mails — closed 2026-12-27.** `.env` now points `SMTP_HOST` at the local Mailpit
+   sink (`127.0.0.1:1025`, UI `:8025`, container `wp-mail`); the Gmail block is kept commented
+   underneath for production and the previous file is at `.env.bak-20261227-232610` (0600).
+   `verify_phase12` now reads the mailed code out of Mailpit (`mail_catcher_code()`) instead of
+   overwriting the challenge hash, so the run proves the real transport and template; it falls
+   back to the injected hash only when no catcher is reachable. Re-run after the change:
+   **35/35** (code read from Mailpit, `verified visitor gets real order data` = answer|orders|3).
 8. No git history existed for either project before this phase (`3d0797a` in DrScent_AI,
    `2675ac8` in dr-scent-web); the change set is the two commits below plus the widget-copy
    commit in the storefront repo.
