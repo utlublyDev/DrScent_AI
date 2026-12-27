@@ -57,16 +57,31 @@ export interface OrderFact {
 
 /**
  * What the store says about delivery and payment for one market. Read live from Medusa's
- * shipping options and region payment providers - the agent may quote these names, and may
- * not invent a delivery time or a payment method that is not here.
+ * shipping options, region payment providers and the region's `metadata.delivery` block
+ * (free-delivery threshold, ETA window, COD switch + fee) - the agent may quote these
+ * numbers and may not invent a delivery time or a payment method that is not here.
  */
 export interface PolicyFact {
   topic: 'delivery' | 'payment' | 'returns';
-  /** ISO country of the market being answered, when known. */
+  /** ISO country / market name being answered, when known. */
   market: string | null;
+  /** Region display name as Medusa stores it ("United Arab Emirates"). */
+  marketName?: string | null;
   options: Array<{ name: string; price: string | null; currency: string | null }>;
   /** What the storefront actually offers, in the customer's language, built from `options`. */
   summary: string;
+  /** Delivery fee the paid shipping option really charges in this market. */
+  fee?: { amount: number; formatted: string; currency: string } | null;
+  /** Goods value from which delivery is free (region metadata `delivery.free_over`). */
+  freeOver?: { amount: number; formatted: string; currency: string } | null;
+  /** Delivery window in business days (region metadata `delivery.eta_*` or the option type). */
+  eta?: { minDays: number; maxDays: number } | null;
+  /** Cash on delivery: the region's manual provider + the `delivery.cod` / `cod_fee` config. */
+  cod?: { available: boolean; fee: { amount: number; formatted: string } | null } | null;
+  /** Payment methods truly enabled on the region, in customer words ("Cash on delivery"). */
+  methods?: string[];
+  /** Which Medusa config answered this - journalled so a claim can be traced. */
+  source?: string;
 }
 
 export interface BusinessFacts {

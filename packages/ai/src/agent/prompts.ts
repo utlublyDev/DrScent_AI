@@ -323,33 +323,92 @@ export function buildClarifyReply(
     : 'Happy to help you choose. Are you after a fabric spray, an aroma oil, or a diffuser?';
 }
 
+/** Region name -> the Arabic name a Gulf customer expects to read (Phase 14 item 5). */
+const MARKET_AR: Record<string, string> = {
+  'united arab emirates': 'الإمارات',
+  'saudi arabia': 'السعودية',
+  qatar: 'قطر',
+  kuwait: 'الكويت',
+  bahrain: 'البحرين',
+  oman: 'عُمان',
+};
+
 /**
- * Delivery and payment answered from the store itself: the shipping options it really offers
- * and the payment providers enabled on the region. No ETA is quoted because Medusa does not
- * carry one, and no method is promised that the region does not have.
+ * Delivery and payment answered from the store itself (Phase 15): the exact fee, the
+ * free-delivery threshold, the delivery window, and the payment methods the region really
+ * enables. Every number comes from Medusa (shipping option price, region metadata, payment
+ * providers) - the reply never says "calculated at checkout" and never promises a card,
+ * Tabby or Tamara method that the region does not have.
  */
 export function buildPolicyReply(
   language: 'ar' | 'en',
   topic: 'delivery' | 'payment' | 'returns',
-  fact: { options: Array<{ name: string }>; market: string | null },
+  fact: {
+    options: Array<{ name: string; price?: string | null }>;
+    market: string | null;
+    marketName?: string | null;
+    fee?: { amount: number; formatted: string; currency: string } | null;
+    freeOver?: { amount: number; formatted: string; currency: string } | null;
+    eta?: { minDays: number; maxDays: number } | null;
+    cod?: { available: boolean; fee: { amount: number; formatted: string } | null } | null;
+    methods?: string[];
+  },
 ): string {
-  // Medusa carries duplicate shipping options ("Standard Delivery — Saudi Arabia" three
-  // times), so the list is deduped before it is read out loud.
+  const rawPlace = fact.marketName ?? fact.market ?? '';
+  const placeEn = rawPlace.replace(/\b\w/g, (c) => c.toUpperCase());
+  const place = language === 'ar' ? MARKET_AR[rawPlace.toLowerCase()] ?? placeEn : placeEn;
   const names = [...new Set(fact.options.map((o) => o.name).filter(Boolean))];
-  const place = fact.market ? fact.market.replace(/\b\w/g, (c) => c.toUpperCase()) : '';
+
   if (topic === 'delivery') {
-    if (names.length === 0) return buildClarifyReply(language, 'policy', 'delivery');
+    const fee = fact.fee?.formatted ?? null;
+    const free = fact.freeOver?.formatted ?? null;
+    const eta = fact.eta ?? null;
+    const cod = fact.cod ?? null;
+    // Nothing numeric and no option names: ask which city instead of guessing.
+    if (!fee && !free && !eta && names.length === 0) return buildClarifyReply(language, 'policy', 'delivery');
+
     if (language === 'ar') {
-      return `خيارات التوصيل${place ? ` إلى ${place}` : ' عندنا'}: ${names.join('، ')}. قل لي المدينة بالتحديد وأأكد لك الخيار المناسب لك.`;
+      const s: string[] = [];
+      if (fee) s.push(`التوصيل${place ? ` إلى ${place}` : ''} بـ ${fee}${free ? `، ومجاني للطلبات فوق ${free}` : ''}.`);
+      else if (free) s.push(`التوصيل${place ? ` إلى ${place}` : ''} مجاني للطلبات فوق ${free}.`);
+      else if (names.length) s.push(`خيارات التوصيل${place ? ` إلى ${place}` : ''}: ${names.join('، ')}.`);
+      if (eta) s.push(eta.minDays === eta.maxDays ? `المدة حوالي ${eta.minDays} أيام عمل.` : `المدة من ${eta.minDays} إلى ${eta.maxDays} أيام عمل.`);
+      if (cod) {
+        if (cod.available) s.push(cod.fee ? `الدفع عند الاستلام متاح برسوم ${cod.fee.formatted}.` : 'الدفع عند الاستلام متاح.');
+        else s.push('الدفع عند الاستلام غير متاح لهذا السوق.');
+      }
+      return s.join(' ');
     }
-    return `Our delivery options${place ? ` for ${place}` : ''} are ${names.join(', ')}. Tell me the exact city and I will confirm which one applies to you.`;
+    const s: string[] = [];
+    if (fee) s.push(`Delivery${place ? ` to ${place}` : ''} is ${fee}${free ? `, free over ${free}` : ''}.`);
+    else if (free) s.push(`Delivery${place ? ` to ${place}` : ''} is free over ${free}.`);
+    else if (names.length) s.push(`Our delivery options${place ? ` for ${place}` : ''} are ${names.join(', ')}.`);
+    if (eta) s.push(eta.minDays === eta.maxDays ? `It arrives in about ${eta.minDays} business days.` : `It arrives in ${eta.minDays}–${eta.maxDays} business days.`);
+    if (cod) {
+      if (cod.available) s.push(cod.fee ? `Cash on delivery is available with a ${cod.fee.formatted} fee.` : 'Cash on delivery is available.');
+      else s.push('Cash on delivery is not available for this market.');
+    }
+    return s.join(' ');
   }
+
   if (topic === 'payment') {
-    if (names.length === 0) return buildClarifyReply(language, 'policy', 'payment');
+    const methods = fact.methods?.length ? fact.methods : names;
+    const cod = fact.cod ?? null;
+    if (methods.length === 0) return buildClarifyReply(language, 'policy', 'payment');
+    const labels = methods.map((m) => (/^cash on delivery$/i.test(m) ? (language === 'ar' ? 'الدفع عند الاستلام' : 'cash on delivery') : m));
+    // An enabled online provider is quoted by name; with none, the reply says card is not
+    // enabled yet - it never implies a card/Tabby/Tamara method the region does not have.
+    const hasOnline = methods.some((m) => !/^cash on delivery$/i.test(m));
     if (language === 'ar') {
-      return `الدفع يتم في صفحة إتمام الطلب، والخيارات المتاحة${place ? ` إلى ${place}` : ' عندنا'}: ${names.join('، ')}. قل لي المدينة وأأكد لك خياراتك.`;
+      const s = [`طرق الدفع${place ? ` إلى ${place}` : ''}: ${labels.join('، ')}.`];
+      if (cod?.available && cod.fee) s.push(`رسوم الدفع عند الاستلام ${cod.fee.formatted}.`);
+      if (!hasOnline) s.push('الدفع الإلكتروني بالبطاقة غير مفعّل حالياً على المتجر.');
+      return s.join(' ');
     }
-    return `Payment is completed at checkout, with ${names.join(', ')} enabled${place ? ` for ${place}` : ''}. Tell me your city and I will confirm your options.`;
+    const s = [`Payment methods${place ? ` for ${place}` : ''}: ${labels.join(', ')}.`];
+    if (cod?.available && cod.fee) s.push(`The cash-on-delivery fee is ${cod.fee.formatted}.`);
+    if (!hasOnline) s.push('Online card payment is not enabled on the store yet.');
+    return s.join(' ');
   }
   return buildClarifyReply(language, 'policy', 'returns');
 }

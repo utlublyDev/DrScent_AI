@@ -33,12 +33,16 @@ interface MedusaShippingOption {
   id?: string;
   name?: string;
   prices?: Array<{ amount?: number; currency_code?: string }> | null;
+  /** Medusa stores the delivery window in the option type's description ("3–5 business days"). */
+  type?: { label?: string | null; description?: string | null; code?: string | null } | null;
 }
 
 interface MedusaRegion {
   id?: string;
   name?: string;
   currency_code?: string;
+  /** Admin-editable per-region config: `delivery: { free_over, eta_min_days, eta_max_days, cod, cod_fee }`. */
+  metadata?: Record<string, unknown> | null;
   payment_providers?: Array<{ id?: string; is_enabled?: boolean }> | null;
 }
 
@@ -336,10 +340,18 @@ export class CommerceService implements CommerceTools {
   }
 
   /**
-   * Delivery and payment facts for the visitor's market, read live: the shipping options the
-   * store actually offers and the payment providers enabled on the region. There is no
-   * delivery-time field in Medusa, so the agent is told the options and asked never to quote
-   * an ETA it was not given.
+   * Delivery and payment facts for the visitor's market, read live (Phase 15).
+   *
+   * Every number comes from Medusa, never from the model:
+   *   · the fee        - the paid shipping option's price in the market currency;
+   *   · the free-over  - region `metadata.delivery.free_over` (admin-editable, same field the
+   *                      storefront progress bar reads);
+   *   · the ETA window - `metadata.delivery.eta_min_days/eta_max_days`, else the shipping
+   *                      option type's description ("3–5 business days");
+   *   · COD            - the region's manual provider (`pp_system_default`) plus
+   *                      `metadata.delivery.cod` (default true) and `cod_fee` (default 0).
+   * A market with no online provider therefore answers "cash on delivery", never a promise of
+   * card / Tabby / Tamara. `source` records which fields answered, for the decision journal.
    */
   async policy(topic: 'delivery' | 'payment' | 'returns', market?: string | null): Promise<PolicyFact> {
     if (!this.enabled) throw new Error('commerce disabled');
@@ -350,42 +362,131 @@ export class CommerceService implements CommerceTools {
       return { topic, market: wanted || null, options: [], summary: '' };
     }
 
+    const regionsRes = await this.get<{ regions?: MedusaRegion[] }>('/admin/regions', {
+      limit: '20',
+      // Medusa quirk measured live: `*metadata` is ignored on regions when other fields are
+      // listed - the plain `metadata` key is the one that comes back.
+      fields: 'id,name,currency_code,metadata,*payment_providers.id,*payment_providers.is_enabled',
+    });
+    const region = this.pickRegion(regionsRes.regions ?? [], wanted);
+    const currency = (region?.currency_code ?? this.currency).toLowerCase();
+    const delivery = ((region?.metadata as { delivery?: Record<string, unknown> } | null)?.delivery ?? {}) as Record<string, unknown>;
+    const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+
+    const freeOverAmount = num(delivery.free_over);
+    const etaMin = num(delivery.eta_min_days);
+    const etaMax = num(delivery.eta_max_days);
+    const codFeeAmount = num(delivery.cod_fee) ?? 0;
+    const providers = (region?.payment_providers ?? []).filter((p) => p.is_enabled !== false && p.id);
+    // `pp_system_default` is Medusa's manual provider: the store collects payment itself, which
+    // is cash on delivery here. It is the only provider today, so it IS the payment method.
+    const manual = providers.some((p) => p.id === 'pp_system_default');
+    const online = providers.filter((p) => p.id !== 'pp_system_default').map((p) => String(p.id));
+    const codAvailable = manual && delivery.cod !== false;
+    const methods: string[] = [];
+    if (codAvailable) methods.push('Cash on delivery');
+    for (const id of online) methods.push(id);
+    const cod = { available: codAvailable, fee: codFeeAmount > 0 ? { amount: codFeeAmount, formatted: formatMajorUnits(currency, codFeeAmount) } : null };
+    const sourceFields = ['region.metadata.delivery' + (freeOverAmount !== null ? ':free_over' : '')];
+
     if (topic === 'delivery') {
       const body = await this.get<{ shipping_options?: MedusaShippingOption[] }>('/admin/shipping-options', {
         limit: '50',
-        fields: 'id,name,*prices',
+        fields: 'id,name,*prices,*type',
       });
-      const names = (body.shipping_options ?? [])
-        .map((o) => o.name ?? '')
-        .filter(Boolean);
-      // Medusa names a region "United Arab Emirates" but the shipping option "Standard
-      // Delivery — UAE", so match on aliases, not on the region name alone.
-      const aliases = wanted ? [wanted, ...(MARKET_ALIASES[wanted] ?? [])] : [];
-      const localised = names.filter((n) => aliases.some((a) => n.toLowerCase().includes(a)));
-      const chosen = (localised.length ? localised : names).slice(0, 6);
+      const aliases = this.marketAliases(region?.name ?? wanted);
+      const localised = (body.shipping_options ?? []).filter((o) => {
+        const name = (o.name ?? '').toLowerCase();
+        return aliases.length ? aliases.some((a) => name.includes(a)) : true;
+      });
+      const pool = localised.length ? localised : (body.shipping_options ?? []);
+      const priceIn = (o: MedusaShippingOption): number | null => {
+        const row = (o.prices ?? []).find((p) => (p.currency_code ?? '').toLowerCase() === currency);
+        return typeof row?.amount === 'number' ? row.amount : null;
+      };
+      // Dedupe by name (Medusa carries the same option several times) and read the fee from
+      // the option that actually charges for this currency.
+      const seen = new Set<string>();
+      const options: PolicyFact['options'] = [];
+      let fee: number | null = null;
+      let etaText: string | null = null;
+      for (const o of pool) {
+        const name = o.name ?? '';
+        if (!name || seen.has(name)) continue;
+        seen.add(name);
+        const amount = priceIn(o);
+        options.push({
+          name,
+          price: amount === null ? null : formatMajorUnits(currency, amount),
+          currency,
+        });
+        if (amount !== null && amount > 0 && (fee === null || amount < fee)) fee = amount;
+        if (!etaText && o.type?.description) etaText = o.type.description;
+      }
+      const eta =
+        etaMin !== null && etaMax !== null
+          ? { minDays: etaMin, maxDays: etaMax }
+          : parseEtaDays(etaText);
+      sourceFields.push('shipping_options', etaMin !== null ? 'region.metadata.delivery:eta' : `option.type${etaText ? ':eta' : ''}`);
       return {
         topic,
         market: wanted || null,
-        options: chosen.map((name) => ({ name, price: null, currency: null })),
-        summary: chosen.join(' · '),
+        marketName: region?.name ?? null,
+        options: options.slice(0, 6),
+        summary: options
+          .slice(0, 6)
+          .map((o) => (o.price ? `${o.name} (${o.price})` : o.name))
+          .join(' · '),
+        fee: fee === null ? null : { amount: fee, formatted: formatMajorUnits(currency, fee), currency },
+        freeOver: freeOverAmount === null ? null : { amount: freeOverAmount, formatted: formatMajorUnits(currency, freeOverAmount), currency },
+        eta,
+        cod,
+        methods,
+        source: sourceFields.join('+'),
       };
     }
 
-    const body = await this.get<{ regions?: MedusaRegion[] }>('/admin/regions', {
-      limit: '20',
-      fields: 'id,name,currency_code,*payment_providers.id,*payment_providers.is_enabled',
-    });
-    const region = (body.regions ?? []).find((r) => wanted && (r.name ?? '').toLowerCase().includes(wanted)) ?? (body.regions ?? [])[0];
-    // `pp_system_default` is Medusa's internal manual provider, not a customer-facing method.
-    const providers = (region?.payment_providers ?? [])
-      .filter((p) => p.is_enabled !== false && p.id && p.id !== 'pp_system_default')
-      .map((p) => String(p.id));
+    // payment: only what the region really enables. No online provider -> COD alone, said plainly.
     return {
       topic,
-      market: region?.name ?? null,
-      options: providers.map((id) => ({ name: id, price: null, currency: region?.currency_code ?? null })),
-      summary: providers.join(' · '),
+      market: wanted || null,
+      marketName: region?.name ?? null,
+      options: methods.map((name) => ({ name, price: null, currency })),
+      summary: methods.join(' · '),
+      cod,
+      methods,
+      // `online` empty is the fact the reply has to admit (no card provider configured yet).
+      source: `region.payment_providers${online.length ? `:${online.join(',')}` : ':manual-only'}${codFeeAmount > 0 ? '+metadata.delivery:cod_fee' : ''}`,
     };
+  }
+
+  /**
+   * Which region answers a market string. The visitor arrives with a currency ("aed"), the
+   * planner with a region name ("united arab emirates"), a message with a city alias
+   * ("dubai"): all three resolve here, and an unknown market falls back to the store currency
+   * rather than to whichever region Medusa lists first (that used to answer UAE to a Qatari
+   * visitor because "qar" matched no region name).
+   */
+  private pickRegion(regions: MedusaRegion[], wanted: string): MedusaRegion | undefined {
+    const w = wanted.trim().toLowerCase();
+    if (w) {
+      const byCurrency = regions.find((r) => (r.currency_code ?? '').toLowerCase() === w);
+      if (byCurrency) return byCurrency;
+      const byName = regions.find((r) => w.length >= 2 && (r.name ?? '').toLowerCase().includes(w));
+      if (byName) return byName;
+      const byAlias = regions.find((r) => this.marketAliases(r.name ?? '').includes(w));
+      if (byAlias) return byAlias;
+    }
+    return regions.find((r) => (r.currency_code ?? '').toLowerCase() === this.currency) ?? regions[0];
+  }
+
+  /** Every string a shipping option may use for a region: its name, aliases, short codes. */
+  private marketAliases(name: string): string[] {
+    const n = name.trim().toLowerCase();
+    const out = new Set<string>();
+    if (n) out.add(n);
+    for (const a of MARKET_ALIASES[n] ?? []) out.add(a);
+    return [...out];
   }
 
   /** Product rows -> cards. One projection, so every path shows the same real data. */
@@ -502,4 +603,21 @@ export class CommerceService implements CommerceTools {
     if (!res.ok) throw new Error(`Medusa ${path} -> ${res.status}`);
     return (await res.json()) as T;
   }
+}
+
+/**
+ * "3–5 business days" / "2 to 4 days" / "48 hours" -> a day window, or null when the text
+ * carries no usable number. Hours are converted up: "24 hours" is one day.
+ */
+export function parseEtaDays(text: string | null | undefined): { minDays: number; maxDays: number } | null {
+  if (!text) return null;
+  const hours = /hour|ساع/i.test(text);
+  const nums = [...text.replace(/[–—]/g, '-').matchAll(/\d+/g)]
+    .map((m) => Number(m[0]))
+    .filter((n) => n > 0 && n <= 60);
+  if (nums.length === 0) return null;
+  const conv = (n: number) => (hours ? Math.max(1, Math.ceil(n / 24)) : n);
+  const min = conv(Math.min(...nums));
+  const max = conv(Math.max(...nums));
+  return { minDays: Math.min(min, max), maxDays: Math.max(min, max) };
 }

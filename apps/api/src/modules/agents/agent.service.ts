@@ -188,6 +188,9 @@ export class AgentService {
           // Which rule routed the turn (Phase 14, Fix B): the escalation rate is only
           // reviewable if the journal says whether the planner or the classifier decided.
           planReason: result.planReason ?? null,
+          // What a policy answer quoted (Phase 15): fee, free-over, ETA, COD switch and the
+          // Medusa fields that answered - so "no card provider is configured" is auditable.
+          policy: result.policy ?? null,
         },
       },
     });

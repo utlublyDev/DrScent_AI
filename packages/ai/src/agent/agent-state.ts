@@ -133,6 +133,20 @@ export interface AgentResult {
   cards?: ProductCard[];
   /** Suggested quick replies. Deterministic copy, never model-written. */
   chips?: string[];
+  /**
+   * What answered a policy question (Phase 15), journalled with the decision: the fee,
+   * free-over threshold, ETA window, COD switch and methods that were actually quoted.
+   */
+  policy?: {
+    topic: 'delivery' | 'payment' | 'returns';
+    market: string | null;
+    source: string | null;
+    fee: number | null;
+    freeOver: number | null;
+    eta: { minDays: number; maxDays: number } | null;
+    cod: { available: boolean; fee: number | null } | null;
+    methods: string[];
+  };
   /** Model calls made, for cost/latency reporting. */
   usage: { calls: number; promptTokens: number; completionTokens: number };
   latencyMs: number;

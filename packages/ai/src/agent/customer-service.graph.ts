@@ -170,7 +170,29 @@ export class CustomerServiceGraph {
       latencyMs: Date.now() - started,
       model: this.modelName,
       planReason: final.plan?.reason ?? 'unknown',
-      ...(facts ? { factCount: (facts.products?.length ?? 0) + (facts.orders?.length ?? 0), factsKind: facts.kind } : {}),
+      ...(facts
+        ? {
+            factCount:
+              facts.kind === 'policy'
+                ? (facts.policy?.options.length ?? 0)
+                : (facts.products?.length ?? 0) + (facts.orders?.length ?? 0),
+            factsKind: facts.kind,
+          }
+        : {}),
+      ...(facts?.kind === 'policy' && facts.policy
+        ? {
+            policy: {
+              topic: facts.policy.topic,
+              market: facts.policy.marketName ?? facts.policy.market ?? null,
+              source: facts.policy.source ?? null,
+              fee: facts.policy.fee?.amount ?? null,
+              freeOver: facts.policy.freeOver?.amount ?? null,
+              eta: facts.policy.eta ?? null,
+              cod: facts.policy.cod ? { available: facts.policy.cod.available, fee: facts.policy.cod.fee?.amount ?? null } : null,
+              methods: facts.policy.methods ?? facts.policy.options.map((o) => o.name),
+            },
+          }
+        : {}),
       ...(cards?.length ? { cards } : {}),
       ...(chips.length ? { chips } : {}),
     };
