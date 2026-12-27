@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { BestSellerSource, CommerceTools, OrderFact, ProductFact, ProductSearchResult } from '@drscent/ai';
+import type { BestSellerSource, CommerceTools, OrderFact, PolicyFact, ProductFact, ProductSearchResult } from '@drscent/ai';
 import { formatMajorUnits } from '@drscent/shared';
 import { singularize } from '@drscent/ai';
 import { AppConfig } from '../../config/app-config.service';
@@ -37,6 +37,16 @@ interface MedusaRegion {
 /** Product fields every card needs - one shape for search, best sellers and offers. */
 const PRODUCT_FIELDS =
   'id,title,handle,thumbnail,status,*variants.id,*variants.title,*variants.sku,*variants.prices';
+
+/** Region name -> the short names Medusa uses in shipping options and copy. */
+const MARKET_ALIASES: Record<string, string[]> = {
+  'united arab emirates': ['uae', 'emirates', 'dubai'],
+  'saudi arabia': ['ksa', 'saudi'],
+  qatar: ['doha'],
+  kuwait: ['kwi'],
+  bahrain: ['bhr'],
+  oman: ['muscat'],
+};
 
 interface MedusaOrder {
   id?: string;
@@ -315,6 +325,59 @@ export class CommerceService implements CommerceTools {
       (p) => p.id && productIds.has(p.id) && p.status !== 'draft' && !CommerceService.TEST_PRODUCT.test(p.title ?? ''),
     );
     return { products: await this.toProductFacts(discounted.slice(0, limit)), source: 'promotion' };
+  }
+
+  /**
+   * Delivery and payment facts for the visitor's market, read live: the shipping options the
+   * store actually offers and the payment providers enabled on the region. There is no
+   * delivery-time field in Medusa, so the agent is told the options and asked never to quote
+   * an ETA it was not given.
+   */
+  async policy(topic: 'delivery' | 'payment' | 'returns', market?: string | null): Promise<PolicyFact> {
+    if (!this.enabled) throw new Error('commerce disabled');
+    const wanted = (market ?? '').trim().toLowerCase();
+
+    if (topic === 'returns') {
+      // No returns policy is stored anywhere in the platform: say so instead of inventing one.
+      return { topic, market: wanted || null, options: [], summary: '' };
+    }
+
+    if (topic === 'delivery') {
+      const body = await this.get<{ shipping_options?: MedusaShippingOption[] }>('/admin/shipping-options', {
+        limit: '50',
+        fields: 'id,name,*prices',
+      });
+      const names = (body.shipping_options ?? [])
+        .map((o) => o.name ?? '')
+        .filter(Boolean);
+      // Medusa names a region "United Arab Emirates" but the shipping option "Standard
+      // Delivery — UAE", so match on aliases, not on the region name alone.
+      const aliases = wanted ? [wanted, ...(MARKET_ALIASES[wanted] ?? [])] : [];
+      const localised = names.filter((n) => aliases.some((a) => n.toLowerCase().includes(a)));
+      const chosen = (localised.length ? localised : names).slice(0, 6);
+      return {
+        topic,
+        market: wanted || null,
+        options: chosen.map((name) => ({ name, price: null, currency: null })),
+        summary: chosen.join(' · '),
+      };
+    }
+
+    const body = await this.get<{ regions?: MedusaRegion[] }>('/admin/regions', {
+      limit: '20',
+      fields: 'id,name,currency_code,*payment_providers.id,*payment_providers.is_enabled',
+    });
+    const region = (body.regions ?? []).find((r) => wanted && (r.name ?? '').toLowerCase().includes(wanted)) ?? (body.regions ?? [])[0];
+    // `pp_system_default` is Medusa's internal manual provider, not a customer-facing method.
+    const providers = (region?.payment_providers ?? [])
+      .filter((p) => p.is_enabled !== false && p.id && p.id !== 'pp_system_default')
+      .map((p) => String(p.id));
+    return {
+      topic,
+      market: region?.name ?? null,
+      options: providers.map((id) => ({ name: id, price: null, currency: region?.currency_code ?? null })),
+      summary: providers.join(' · '),
+    };
   }
 
   /** Product rows -> cards. One projection, so every path shows the same real data. */

@@ -14,7 +14,7 @@
     "build": "npm run build --workspace @drscent/shared && npm run build --workspace @drscent/security && npm run build --workspace @drscent/database && npm run build --workspace @drscent/whatsapp && npm run build --workspace @drscent/ai && npm run build --workspace @drscent/api",
     "dev": "npm run dev --workspace @drscent/api",
     "start": "npm run start --workspace @drscent/api",
-    "test": "node --import tsx --test packages/shared/src/*.test.ts packages/security/src/**/*.test.ts",
+    "test": "node --import tsx --test packages/shared/src/*.test.ts packages/security/src/**/*.test.ts packages/ai/src/**/*.test.ts",
     "prisma:generate": "npm run prisma:generate --workspace @drscent/database",
     "prisma:migrate": "npm run prisma:migrate --workspace @drscent/database",
     "db:seed": "npm run db:seed --workspace @drscent/database",

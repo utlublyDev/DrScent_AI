@@ -1,6 +1,7 @@
 import { Annotation } from '@langchain/langgraph';
 import { z } from 'zod';
 import type { BusinessFacts } from './tools';
+import type { TurnPlan } from './plan';
 
 /** Intents the supervisor is allowed to recognise. Anything else is `other`. */
 export const INTENTS = [
@@ -123,7 +124,9 @@ export interface AgentResult {
   escalationReason: string | null;
   /** What the tool actually returned this turn (0 = none / no tool ran). */
   factCount?: number;
-  factsKind?: 'products' | 'orders';
+  factsKind?: 'products' | 'orders' | 'policy';
+  /** Which rule routed this turn, and where products came from ("collection"/"sales"/"config"). */
+  planReason?: string;
   /** Renderable product cards (web channel). Absent for WhatsApp: the transport is text. */
   cards?: ProductCard[];
   /** Suggested quick replies. Deterministic copy, never model-written. */
@@ -151,6 +154,8 @@ export const classificationSchema = z.object({
 export const AgentStateAnnotation = Annotation.Root({
   request: Annotation<AgentRequest>({ reducer: (_a, b) => b }),
   classification: Annotation<Classification | null>({ reducer: (_a, b) => b, default: () => null }),
+  /** Deterministic routing decision, made before any model call (Phase 14). */
+  plan: Annotation<TurnPlan | null>({ reducer: (_a, b) => b, default: () => null }),
   /** Verified facts a business tool returned for this turn (null = no tool ran). */
   facts: Annotation<BusinessFacts | null>({ reducer: (_a, b) => b, default: () => null }),
   security: Annotation<{ verdict: 'allow' | 'suspicious'; reasons: string[] } | null>({

@@ -1,0 +1,342 @@
+/**
+ * Deterministic turn planner (Phase 14, Fix B).
+ *
+ * Why this exists: the classifier used to be a gatekeeper. Any `requiresHuman`, any
+ * confidence below 0.55, any intent without a tool behind it, and the graph escalated to a
+ * human before a single lookup ran. Measured live 2026-12-27: "What diffuser do you recommend
+ * for a living room?" - a plain shopping question - answered with the canned hand-off and
+ * flipped the thread to WAITING_FOR_HUMAN. 13 of 20 realistic questions escalated, and only
+ * one of them (an explicit request for a person) should have.
+ *
+ * The rule now, per the approved policy:
+ *   1. Answer-first intents route to their tool by PATTERN, not by model opinion.
+ *   2. Escalation happens only on: explicit human request, complaint / refund / payment
+ *      dispute / anger, a suspicious message, a broken tool, or the same need failing twice.
+ *   3. A model that is unsure produces a clarifying question, never a hand-off.
+ *
+ * Everything here is pure regex + normalisation: no model, no I/O, unit-testable, and the
+ * rule that fired is returned as `reason` so the decision journal says why.
+ */
+
+import type { AgentMessage, AgentRequest, Intent } from './agent-state';
+
+export type PlanAction =
+  | 'product'
+  | 'order'
+  | 'best_sellers'
+  | 'offers'
+  | 'policy'
+  | 'answer'
+  | 'escalate';
+
+export type PolicyTopic = 'delivery' | 'payment' | 'returns';
+
+export interface TurnPlan {
+  action: PlanAction;
+  intent: Intent;
+  /** The rule that decided this turn - journalled as `plan.reason`. */
+  reason: string;
+  /** English catalogue words for a product lookup (the store titles are English). */
+  searchQuery?: string;
+  policyTopic?: PolicyTopic;
+  /** Market named in the message ("to Dubai", "الرياض") - scopes delivery/payment answers. */
+  market?: string;
+  /** Only set when `action` is `escalate`; mirrors the AuditLog escalation reason. */
+  escalateReason?: string;
+}
+
+/** Diacritics, alef variants, ta-marbuta and Arabic-Indic digits folded to one form. */
+export function normalizeArabic(text: string): string {
+  return text
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[\u0623\u0625\u0622]/g, '\u0627')
+    .replace(/\u0649/g, '\u064A')
+    .replace(/\u0629/g, '\u0647')
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .toLowerCase();
+}
+
+function norm(text: string): string {
+  return normalizeArabic(text).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Arabic product nouns -> the English words the catalogue actually uses.
+ * Order matters: two-word phrases first, so "جهاز تعطير" never degrades to "تعطير".
+ */
+const AR_PRODUCT_TERMS: Array<[RegExp, string]> = [
+  [/(جهاز|اجهزه|أجهزة)\s*(تعطير|تعطيري|بخاخ)/, 'diffuser'],
+  [/(ديفيوزر|دفيوزر|ديفوزر)/, 'diffuser'],
+  [/(بخاخ|سبراي|سبريه|معطر)\s*(اقمشه|أقمشة|قماش)/, 'fabric spray'],
+  [/(بخاخ|سبراي|معطر)/, 'fabric spray'],
+  [/(زيت|زيوت)\s*(عطري|عطرية|عطر)/, 'aroma oil'],
+  [/(زيت|زيوت)/, 'aroma oil'],
+  [/(عود|عودي)/, 'oudy'],
+  [/(عطر|عطور)(?!ي)/, 'perfume'],
+  [/(شمعه|شموع)/, 'candle'],
+  [/(هديه|هدايا)/, 'gift set'],
+  [/(بخور|معمول)/, 'bakhoor'],
+  [/(معطر جو|معطر غرف)/, 'air freshener'],
+  [/(صابون|صابون سائل)/, 'soap'],
+];
+
+const EN_PRODUCT_HINTS =
+  /\b(diffuser|diffusers|spray|sprays|oil|oils|perfume|perfumes|candle|candles|gift|gifts|oud|bakhoor|incense|air freshener|soap|fabric|aroma|scent|scented)\b/;
+
+const AR_PRODUCT_HINTS =
+  /(جهاز|تعطير|بخاخ|زيت|عطر|شمعه|هديه|بخور|صابون|معطر|عود|اقمشه|عطور|شموع|هدايا|زيوت)/;
+
+/** Words that carry no product meaning for a catalogue query. */
+const QUERY_STOPWORDS = new Set([
+  'the', 'a', 'an', 'do', 'does', 'you', 'have', 'has', 'got', 'is', 'are', 'was', 'be',
+  'how', 'much', 'many', 'price', 'prices', 'cost', 'costs', 'i', 'we', 'me', 'my', 'your',
+  'want', 'need', 'looking', 'look', 'for', 'in', 'on', 'of', 'to', 'with', 'and', 'or',
+  'can', 'could', 'would', 'please', 'hi', 'hello', 'hey', 'there', 'any', 'some', 'show',
+  'tell', 'recommend', 'suggest', 'best', 'good', 'which', 'what', 'whats', 'that', 'this',
+  'you', 'about', 'one', 'ones', 'it', 'its', 'at', 'by', 'from', 'more', 'most', 'very',
+  'living', 'room', 'bedroom', 'house', 'home', 'office', 'car', 'small', 'big', 'large',
+]);
+
+/** Singular forms; the Medusa `q` search is literal and "diffusers" matches nothing. */
+export function singularize(word: string): string {
+  if (word.length <= 4) return word;
+  if (word.endsWith('ies') && word.length > 5) return `${word.slice(0, -3)}y`;
+  if (word.endsWith('sses')) return word.slice(0, -2);
+  if (word.endsWith('ses') || word.endsWith('xes') || word.endsWith('ches') || word.endsWith('shes'))
+    return word.slice(0, -2);
+  if (word.endsWith('s') && !word.endsWith('ss') && !word.endsWith('us')) return word.slice(0, -1);
+  return word;
+}
+
+/**
+ * The catalogue query for a shopping message, deterministic: Arabic nouns are translated,
+ * plurals are singularised, filler is dropped. Returns undefined when nothing usable is left,
+ * in which case the caller keeps the customer's own words.
+ */
+export function productQuery(message: string): string | undefined {
+  const text = norm(message);
+  const mapped: string[] = [];
+  for (const [re, term] of AR_PRODUCT_TERMS) {
+    // Every matching noun is kept, most specific first, deduped: "بخاخ عودي" is both a fabric
+    // spray and the Oudy brand, and dropping either half lost the product.
+    if (re.test(text) && !mapped.includes(term)) mapped.push(term);
+    if (mapped.length >= 2) break;
+  }
+  const englishWords = text
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => /[a-z]/.test(w) && w.length >= 3 && !QUERY_STOPWORDS.has(w))
+    .map(singularize);
+  const words = [...new Set([...mapped, ...englishWords])].slice(0, 4);
+  if (words.length === 0) return undefined;
+  return words.join(' ').trim();
+}
+
+const HUMAN_REQUEST = [
+  /\b(talk|speak|chat)\s+(to|with)\s+(a\s+|an\s+)?(human|person|agent|advisor|adviser|representative|staff|someone|somebody)\b/,
+  /\b(human|real)\s+(agent|being|support|person)\b/,
+  /\b(customer\s+(service|support)\s+(agent|team)|live\s+agent)\b/,
+  /(موظف|بشري|انسان|شخص حقيقي|موظفين|فريق الدعم|خدمه العملاء)/,
+];
+
+const COMPLAINT_OR_REFUND = [
+  /\b(refund|refunded|reimburse|money\s+back|chargeback|dispute|compensation)\b/,
+  /\b(complaint|complain|angry|furious|unacceptable|terrible|worst|scam|fraud)\b/,
+  /\b(return|send\s+back|exchange)\s+(my|the|this)\s+(order|item|product|parcel)\b/,
+  /\b(broken|damaged|defective|wrong\s+item|never\s+(arrived|received)|not\s+received)\b/,
+  // Deliberately not a bare "استرجاع": "سياسة الاسترجاع" is a policy question and is routed to
+  // the policy answer before this list is even consulted in practice.
+  /(استرداد\s+المبلغ|ارجاع\s+المبلغ|ارجع\s+فلوسي|أرجع\s+فلوسي|فلوسي|شكوى|اشتكي|أشتكي|زعلان|غاضب|تعويض|مكسور|تالف|وصلني\s+غلط|ما\s+وصل)/,
+  /(طلب\s+استرجاع|ابي\s+استرجاع|أبي\s+استرجاع|ابغى\s+استرجاع)/,
+  /(ارجع|أرجّع|ارجّع|استبدل)\s+(طلبي|الطلب|المنتج|الشحنه)/,
+];
+
+const BEST_SELLERS = [
+  /\b(best[\s-]?sellers?|best[\s-]?selling|bestselling|top[\s-]?sell(ing|ers)|top[\s-]?rated)\b/,
+  /\b(most\s+popular|popular|trending|what'?s\s+popular|recommended\s+products?)\b/,
+  /(الاكثر\s+مبيعا|مبيعا|مبيعات|الاكثر\s+طلب|الأكثر\s+مبيعا|افضل\s+مبيعا|المميزه|المنتجات\s+المميزه)/,
+];
+
+const OFFERS = [
+  /\b(offers?|deals?|discounts?|promos?|promotions?|coupons?|vouchers?|on\s+sale|sale)\b/,
+  /(عروض|عرض|خصم|خصومات|تخفيض|تخفيضات|كوبون|كوبونات|سيل|اوفر)/,
+];
+
+const ORDER_STATUS = [
+  /\b(my|the|this)\s+order\b/,
+  /\border\s*(number|no\.?|#)?\s*\d{1,6}\b/,
+  /\b(track|tracking|where\s+is|status)\b[^?.!]{0,20}\border\b/,
+  /\border\s+(status|update|arrive|arrived|shipped|delivered)\b/,
+  /\b(order)\b/,
+  /(طلبي|طلبيتي|طلباتي|اوردر|أوردر|اوردراتي|تتبع|وين\s+طلبي|وصل\s+طلبي|حاله\s+الطلب)/,
+];
+
+const POLICY: Array<{ topic: PolicyTopic; re: RegExp[] }> = [
+  {
+    topic: 'returns',
+    re: [
+      /\b(return|returns|exchange|refund)\s+policy\b/,
+      /\bpolicy\s+(on|for)\s+(returns|refunds|exchanges)\b/,
+      /(سياسه\s+الاسترجاع|سياسه\s+الارجاع|سياسه\s+الاستبدال|سياسه\s+الاسترداد)/,
+    ],
+  },
+  {
+    topic: 'payment',
+    re: [
+      /\b(cash\s+on\s+delivery|cod|pay\s+on\s+delivery)\b/,
+      /\b(payment|pay|card|visa|mastercard|apple\s+pay|google\s+pay|tabby|tamara|installments?)\b/,
+      /(الدفع\s+عند\s+الاستلام|دفع|الدفع|كاش|فيزا|مدي|تابي|تمارا|تقسيط)/,
+    ],
+  },
+  {
+    topic: 'delivery',
+    re: [
+      /\b(delivery|deliver|shipping|ship|dispatch|dispatch\s+time|how\s+long)\b/,
+      /\b(express|standard)\s+(delivery|shipping)\b/,
+      /(التوصيل|توصيل|الشحن|شحن|كم\s+يوم|مده\s+التوصيل|يوصل|يوصلني)/,
+    ],
+  },
+];
+
+const PRODUCT_HINT = [
+  /\b(do\s+you\s+have|have\s+you\s+got|is\s+there|are\s+there|in\s+stock|available)\b/,
+  /\b(price|how\s+much|cost|cheapest|expensive|size|ml|100\s*ml|10\s*ml)\b/,
+  /\b(recommend|suggest|advice|which\s+(one|product)|what\s+(do|would)\s+you\s+(recommend|suggest))\b/,
+  EN_PRODUCT_HINTS,
+  /(عندكم|عندك|بكم|كم\s+سعر|سعر|تنصحني|تنصحيني|ايش\s+تنصح|وش\s+تنصح|افضل|أفضل|ابي|أبي|ابغى|أبغى|ابحث|أبحث|متوفر|موجود)/,
+  AR_PRODUCT_HINTS,
+];
+
+const GREETING = /^(hi|hello|hey|good\s+(morning|afternoon|evening)|السلام\s+عليكم|مرحبا|هلا|اهلا|أهلا|صباح\s+الخير|مساء\s+الخير)\b/;
+
+/**
+ * A city named in the message -> the market whose shipping options and payment methods
+ * apply. Medusa names its regions by country, and its shipping options carry that name too,
+ * so "delivery to Riyadh" can answer with Saudi options instead of every GCC option at once.
+ */
+const CITY_MARKET: Array<[RegExp, string]> = [
+  [/\b(dubai|abu\s?dhabi|sharjah|ajman|uae|emirates)\b|(دبي|ابوظبي|الشارقه|الامارات)/, 'united arab emirates'],
+  [/\b(riyadh|jeddah|dammam|khobar|saudi)\b|(رياض|جده|الدمام|السعوديه)/, 'saudi arabia'],
+  [/\b(doha|qatar)\b|(دوحه|قطر)/, 'qatar'],
+  [/\b(kuwait)\b|(كويت)/, 'kuwait'],
+  [/\b(manama|bahrain)\b|(المنامه|البحرين)/, 'bahrain'],
+  [/\b(muscat|oman)\b|(مسقط|سلطنه عمان)/, 'oman'],
+];
+
+function marketFrom(text: string): string | undefined {
+  return CITY_MARKET.find(([re]) => re.test(text))?.[1];
+}
+
+function anyMatch(patterns: RegExp[], text: string): boolean {
+  return patterns.some((re) => re.test(text));
+}
+
+/** Normalised keyword fingerprint of a customer turn, for "the same need twice". */
+function fingerprint(text: string): string[] {
+  const q = productQuery(text) ?? norm(text);
+  return q.split(/\s+/).filter(Boolean).sort();
+}
+
+/**
+ * Has the customer asked the same thing again? True when the previous customer turn carries
+ * the same product fingerprint (so this is not a new request, it is the same one failing) and
+ * the agent already answered at least once since.
+ */
+function sameNeedTwice(message: string, history: AgentMessage[]): boolean {
+  const current = fingerprint(message);
+  if (current.length === 0) return false;
+  // `history` already ends with the message being answered (the inbound pipeline stores it
+  // before asking the agent), so the turn to compare against is the customer turn BEFORE the
+  // last agent reply - not simply the previous customer line, which is this same message.
+  let lastAgentIndex = -1;
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const turn = history[i];
+    if (!turn) continue;
+    if (turn.role !== 'customer') {
+      lastAgentIndex = i;
+      break;
+    }
+  }
+  const earlier = (lastAgentIndex === -1 ? history : history.slice(0, lastAgentIndex)).filter(
+    (m) => m.role === 'customer',
+  );
+  const previousTurn = earlier[earlier.length - 1];
+  if (!previousTurn) return false;
+  const previous = fingerprint(previousTurn.content);
+  if (previous.length === 0) return false;
+  const overlap = current.filter((w) => previous.includes(w)).length;
+  return overlap / Math.max(current.length, previous.length) >= 0.8;
+}
+
+/**
+ * The one decision the graph makes before any model call.
+ * Deterministic precedence: safety and human hand-off first, then discovery, then orders,
+ * then policy, then products, then plain conversation.
+ */
+export function planTurn(request: AgentRequest): TurnPlan {
+  const text = norm(request.message);
+
+  if (anyMatch(HUMAN_REQUEST, text)) {
+    return { action: 'escalate', intent: 'human_request', reason: 'human_requested', escalateReason: 'human_requested' };
+  }
+
+  if (anyMatch(COMPLAINT_OR_REFUND, text)) {
+    const refund = /(refund|money\s+back|reimburse|chargeback|استرجاع|استرداد|فلوسي)/.test(text);
+    return {
+      action: 'escalate',
+      intent: refund ? 'refund_request' : 'complaint',
+      reason: refund ? 'refund_request' : 'complaint',
+      escalateReason: refund ? 'refund_request' : 'complaint',
+    };
+  }
+
+  // "The same need twice": asked again after we already answered with a question. Checked
+  // before the intent branches because it applies to every intent - a product question that
+  // was met with "which one?" and asked again is a failure, not another lookup.
+  const lastAgentTurn = [...request.history].reverse().find((m) => m.role !== 'customer');
+  const askedQuestion = Boolean(lastAgentTurn && /[?\u061F]\s*$/.test(lastAgentTurn.content.trim()));
+  if (askedQuestion && sameNeedTwice(request.message, request.history)) {
+    return {
+      action: 'escalate',
+      intent: 'other',
+      reason: 'two_failed_attempts',
+      escalateReason: 'two_failed_attempts',
+    };
+  }
+
+  if (anyMatch(BEST_SELLERS, text)) {
+    return { action: 'best_sellers', intent: 'product_question', reason: 'pattern:best_sellers' };
+  }
+
+  if (anyMatch(OFFERS, text)) {
+    return { action: 'offers', intent: 'product_question', reason: 'pattern:offers' };
+  }
+
+  // Orders before policy: "when will my order arrive" is an order question, not delivery info.
+  if (anyMatch(ORDER_STATUS, text)) {
+    return { action: 'order', intent: 'order_status', reason: 'pattern:order_status' };
+  }
+
+  for (const { topic, re } of POLICY) {
+    if (anyMatch(re, text)) {
+      const market = marketFrom(text);
+      return {
+        action: 'policy',
+        intent: 'policy_question',
+        reason: `pattern:policy:${topic}`,
+        policyTopic: topic,
+        ...(market ? { market } : {}),
+      };
+    }
+  }
+
+  if (anyMatch(PRODUCT_HINT, text)) {
+    const query = productQuery(request.message);
+    return { action: 'product', intent: 'product_question', reason: 'pattern:product', ...(query ? { searchQuery: query } : {}) };
+  }
+
+  if (GREETING.test(text)) {
+    return { action: 'answer', intent: 'greeting', reason: 'pattern:greeting' };
+  }
+
+  return { action: 'answer', intent: 'other', reason: 'fallback:answer_first' };
+}

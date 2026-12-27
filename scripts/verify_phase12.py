@@ -367,8 +367,19 @@ def main() -> int:
     )
     check("email code confirms and marks the customer verified", status == 200 and confirmed.get("emailVerified") is True, f"{status} {confirmed}")
     # Only a reply produced AFTER the email was verified counts: the earlier anonymous answer
-    # ("let me check your order…") also contains the word "order" and must not be mistaken for it.
-    baseline = len([m for m in history(anon_token) if m.get("senderType") == "AI"])
+    # ("send me the email you ordered with…") must not be mistaken for the answer to this turn.
+    # The old version counted AI rows but sliced the full history with that count, so it
+    # instantly matched the PREVIOUS turn's reply and judged the journal before this turn had
+    # run (Phase 14 found this: the check reported the anon reply as the verified answer).
+    # Identify the turn by message id instead - it cannot drift.
+    seen_ids = {m.get("id") for m in history(anon_token)}
+    journal_before = int(
+        psql(
+            "select count(*) from \"AuditLog\" "
+            f"where action='agent.decision' and \"resourceId\" = {sql_literal(anon_conv)}"
+        )
+        or 0
+    )
     http(
         "POST",
         "/api/v1/webchat/messages",
@@ -379,14 +390,29 @@ def main() -> int:
         lambda: next(
             (
                 m
-                for m in history(anon_token)[baseline:]
-                if m.get("senderType") == "AI" and (m.get("body") or "").strip()
+                for m in history(anon_token)
+                if m.get("id") not in seen_ids
+                and m.get("senderType") == "AI"
+                and (m.get("body") or "").strip()
             ),
             None,
         ),
         90,
     )
     order_body = (order_reply or {}).get("body") or ""
+    # The decision journal is written after the graph returns, so a reply can exist while its
+    # audit row is still in flight. Wait for this turn's row before reading the latest one.
+    wait_for(
+        lambda: int(
+            psql(
+                "select count(*) from \"AuditLog\" "
+                f"where action='agent.decision' and \"resourceId\" = {sql_literal(anon_conv)}"
+            )
+            or 0
+        )
+        > journal_before,
+        30,
+    )
     # Two independent proofs: the decision journal says the order tool really returned rows,
     # and the reply quotes something only the store could have told it.
     facts = psql(

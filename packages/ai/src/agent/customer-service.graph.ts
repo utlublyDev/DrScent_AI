@@ -13,12 +13,15 @@ import {
   buildAnswerPrompt,
   buildAnswerPromptWithFacts,
   buildChips,
+  buildClarifyReply,
   buildClassificationPrompt,
   buildEscalationReply,
   buildNeedEmailReply,
   buildNoDataReply,
+  buildPolicyReply,
   buildSystemPrompt,
 } from './prompts';
+import { planTurn, type TurnPlan } from './plan';
 import type { BusinessFacts, CommerceTools, ProductFact } from './tools';
 import type { ProductCard } from './agent-state';
 
@@ -91,19 +94,26 @@ export class CustomerServiceGraph {
 
     this.graph = new StateGraph(AgentStateAnnotation)
       .addNode('screen', (state: AgentState) => this.screen(state))
+      // Named `planner`, not `plan`: LangGraph forbids a node that shares a name with a state channel.
+      .addNode('planner', (state: AgentState) => this.plan(state))
       .addNode('classify', async (state: AgentState) => this.classify(state))
       .addNode('tools', async (state: AgentState) => this.gather(state))
       .addNode('answer', async (state: AgentState) => this.answer(state))
+      .addNode('clarify', (state: AgentState) => this.clarify(state))
       .addNode('escalate', async (state: AgentState) => this.escalate(state))
       .addEdge(START, 'screen')
       // A suspicious message never reaches the model: it is escalated and journalled.
-      .addConditionalEdges('screen', (state: AgentState) => (state.security?.verdict === 'suspicious' ? 'escalate' : 'classify'), {
-        classify: 'classify',
+      .addConditionalEdges('screen', (state: AgentState) => (state.security?.verdict === 'suspicious' ? 'escalate' : 'planner'), {
+        planner: 'planner',
         escalate: 'escalate',
       })
+      // The planner decides the route before the model speaks (Phase 14, Fix B). The classifier
+      // still runs: it supplies the English catalogue words and the language for the answer.
+      .addEdge('planner', 'classify')
       .addConditionalEdges('classify', (state: AgentState) => this.route(state), {
         tools: 'tools',
         answer: 'answer',
+        clarify: 'clarify',
         escalate: 'escalate',
       })
       // A tool may resolve the turn without the model (e.g. "send me your email first"):
@@ -112,10 +122,22 @@ export class CustomerServiceGraph {
       // honest "I could not find it" reply and a human owns the thread.
       .addConditionalEdges(
         'tools',
-        (state: AgentState) => (state.reply ? 'end' : state.facts && !state.facts.empty ? 'answer' : 'escalate'),
-        { end: END, answer: 'answer', escalate: 'escalate' },
+        (state: AgentState) => {
+          if (state.reply) return 'end';
+          // Policy facts are answered in code (shipping options / payment providers), so the
+          // model never restates a policy it was not given.
+          if (state.facts?.kind === 'policy') return 'clarify';
+          // An offers question with no live promotion gets a deterministic "nothing on right
+          // now" plus the best sellers, never a model sentence that could imply a discount.
+          if (state.facts?.source?.startsWith('offers:')) return 'clarify';
+          if (state.facts && !state.facts.empty) return 'answer';
+          // Nothing found is a question to ask, not a reason to hand the customer over.
+          return state.facts ? 'clarify' : 'escalate';
+        },
+        { end: END, answer: 'answer', clarify: 'clarify', escalate: 'escalate' },
       )
       .addEdge('answer', END)
+      .addEdge('clarify', END)
       .addEdge('escalate', END)
       .compile();
   }
@@ -147,6 +169,7 @@ export class CustomerServiceGraph {
       usage: final.usage ?? { calls: 0, promptTokens: 0, completionTokens: 0 },
       latencyMs: Date.now() - started,
       model: this.modelName,
+      planReason: final.plan?.reason ?? 'unknown',
       ...(facts ? { factCount: (facts.products?.length ?? 0) + (facts.orders?.length ?? 0), factsKind: facts.kind } : {}),
       ...(cards?.length ? { cards } : {}),
       ...(chips.length ? { chips } : {}),
@@ -158,6 +181,15 @@ export class CustomerServiceGraph {
   /** Deterministic layer 1: no model call, no cost, no chance of being talked out of it. */
   private screen(state: AgentState): Partial<AgentState> {
     return { security: screenInput(state.request.message) };
+  }
+
+  /**
+   * Deterministic first pass (Phase 14): pattern matching decides intent and route before the
+   * model is asked anything, so a shopping question can never be escalated because a
+   * classifier felt unsure.
+   */
+  private plan(state: AgentState): Partial<AgentState> {
+    return { plan: planTurn(state.request) };
   }
 
   private async classify(state: AgentState): Promise<Partial<AgentState>> {
@@ -209,22 +241,32 @@ export class CustomerServiceGraph {
     };
   }
 
-  private route(state: AgentState): 'tools' | 'answer' | 'escalate' {
-    const c = state.classification;
-    if (!c) return 'escalate';
-    if (c.requiresHuman) return 'escalate';
-    if (!c.confidence || c.confidence < this.confidenceThreshold) return 'escalate';
-    if (c.requiresBusinessData) {
-      // A real lookup is only allowed for the two intents that have a tool behind them.
-      // Policies and refunds have no source of truth yet, so they still escalate.
-      const hasTool =
-        this.commerce && (c.intent === 'product_question' || c.intent === 'order_status');
-      return hasTool ? 'tools' : 'escalate';
+  /**
+   * Routing is the planner's call now, and only the planner's (Phase 14, Fix B).
+   *
+   * The old version read `classification.requiresHuman` and `confidence < threshold` as
+   * "hand this to a person". Measured live: 12 of 13 escalations were shopping questions the
+   * store could have answered, including the verbatim "What diffuser do you recommend for a
+   * living room?". Confidence now buys a clarifying question, never a hand-off.
+   */
+  private route(state: AgentState): 'tools' | 'answer' | 'clarify' | 'escalate' {
+    const plan = state.plan;
+    if (!plan) return 'answer';
+
+    if (plan.action === 'escalate') return 'escalate';
+
+    if (plan.action === 'product' || plan.action === 'order' || plan.action === 'best_sellers' || plan.action === 'offers') {
+      return this.commerce ? 'tools' : 'clarify';
     }
-    // Only genuinely conversational intents are answered by the model.
-    return c.intent === 'greeting' || c.intent === 'general_question' || c.intent === 'other'
-      ? 'answer'
-      : 'escalate';
+
+    // Delivery / payment / returns: answered from the store's own shipping and payment
+    // configuration, with one question when the city is missing. Never a hand-off, and never
+    // the model's guess at a policy - the `tools` node collects the facts and `clarify`
+    // writes the sentence in code.
+    if (plan.action === 'policy') return this.commerce?.policy ? 'tools' : 'answer';
+
+    // Low confidence on a message the planner could not place: ask, do not transfer.
+    return 'answer';
   }
 
   /**
@@ -234,10 +276,71 @@ export class CustomerServiceGraph {
    */
   private async gather(state: AgentState): Promise<Partial<AgentState>> {
     const classification = state.classification as Classification;
-    if (!this.commerce) return { facts: null };
+    const plan = state.plan;
+    if (!this.commerce || !plan) return { facts: null };
+    // The market the customer named beats the page context: "delivery to Riyadh" answered
+    // with Saudi options, not every GCC option at once.
+    const market = plan.market ?? state.request.pageContext?.market ?? null;
 
     try {
-      if (classification.intent === 'order_status') {
+      if (plan.action === 'best_sellers') {
+        const result = await this.commerce.bestSellers?.({ limit: 5 });
+        if (!result) return { facts: null };
+        return {
+          facts: {
+            kind: 'products',
+            currency: result.products[0]?.currency?.toLowerCase() ?? 'aed',
+            products: result.products,
+            empty: result.products.length === 0,
+            source: result.source,
+            // No collection, no sales history and no configured list: say it, do not invent one.
+            ...(result.source === 'none'
+              ? { note: 'There is no curated best-seller list for this store yet. Do not present anything as a best seller; ask what kind of product they want instead.' }
+              : { note: 'These are the store\'s best sellers (real products ranked by the store, not by you). Name a few and let the customer pick.' }),
+          },
+        };
+      }
+
+      if (plan.action === 'offers') {
+        const offers = await this.commerce.offers?.({ limit: 5 });
+        if (!offers) return { facts: null };
+        if (offers.products.length > 0) {
+          return {
+            facts: {
+              kind: 'products',
+              currency: offers.products[0]?.currency?.toLowerCase() ?? 'aed',
+              products: offers.products,
+              empty: false,
+              source: offers.source,
+              note: 'These products are in a live promotion. Quote only the prices listed; never invent a discount percentage or a code.',
+            },
+          };
+        }
+        // No promotion is running. Never invent a discount - show the best sellers instead and say so.
+        const best = await this.commerce.bestSellers?.({ limit: 5 });
+        if (!best || best.products.length === 0) {
+          return { facts: { kind: 'products', currency: 'aed', products: [], empty: true, source: 'none' } };
+        }
+        return {
+          facts: {
+            kind: 'products',
+            currency: best.products[0]?.currency?.toLowerCase() ?? 'aed',
+            products: best.products,
+            empty: false,
+            source: `offers:none/best:${best.source}`,
+            note: 'No offer or discount is running right now. Say that plainly in one short sentence, then present these as the current best sellers. Do not imply a discount.',
+          },
+        };
+      }
+
+      if (plan.action === 'policy') {
+        const topic = plan.policyTopic ?? 'delivery';
+        const fact = await this.commerce.policy?.(topic, market);
+        if (!fact) return { facts: null };
+        return { facts: { kind: 'policy', currency: 'aed', policy: fact, empty: fact.options.length === 0 } };
+      }
+
+      if (plan.action === 'order' || classification.intent === 'order_status') {
         const { email, emailVerified, phoneDigits } = state.request.customer;
         // Order data is identity-bound: without a verified email the only correct answer is
         // to ask for one. Written in code so the model can never skip the check.
@@ -261,9 +364,10 @@ export class CustomerServiceGraph {
         };
       }
 
-      // Search the English catalogue with the keywords the classifier produced; fall back
-      // to the raw message when it gave none.
-      const query = (classification.searchQuery ?? '').trim() || state.request.message;
+      // Catalogue words: the planner's deterministic query first (it already translated
+      // Arabic nouns and singularised plurals), then the classifier's suggestion, then the
+      // customer's own words.
+      const query = (plan.searchQuery ?? classification.searchQuery ?? '').trim() || state.request.message;
       const result = await this.commerce.searchProducts(query);
       return {
         facts: {
@@ -319,6 +423,44 @@ export class CustomerServiceGraph {
         promptTokens: response.usage_metadata?.input_tokens ?? 0,
         completionTokens: response.usage_metadata?.output_tokens ?? 0,
       }),
+    };
+  }
+
+  /**
+   * The answer-first fallback (Phase 14, Fix B): one question, deterministic, no model, no
+   * hand-off. Used when a tool found nothing, when the city is missing for a policy answer,
+   * and for offers when no promotion is live.
+   */
+  private clarify(state: AgentState): Partial<AgentState> {
+    const plan = state.plan as TurnPlan | null;
+    const language = state.classification?.language ?? state.request.language;
+
+    if (plan?.action === 'policy' && state.facts?.policy) {
+      return {
+        decision: 'answer',
+        escalationReason: null,
+        reply: buildPolicyReply(language, state.facts.policy.topic, state.facts.policy),
+      };
+    }
+
+    // No promotion is live. Say it in code, not in the model's words, and show the best
+    // sellers the tool returned with it: an "offers" question must never imply a discount.
+    if (plan?.action === 'offers' && state.facts?.kind === 'products' && state.facts.products?.length) {
+      return {
+        decision: 'answer',
+        escalationReason: null,
+        reply:
+          language === 'ar'
+            ? 'ما فيه عروض أو تخفيضات شغّالة حالياً. وهذي الأكثر مبيعاً عندنا اليوم:'
+            : 'There are no offers or discounts running right now. These are our best sellers today:',
+      };
+    }
+
+    const kind = plan?.action === 'order' ? 'order' : plan?.action === 'policy' ? 'policy' : 'product';
+    return {
+      decision: 'answer',
+      escalationReason: null,
+      reply: buildClarifyReply(language, kind, plan?.policyTopic),
     };
   }
 

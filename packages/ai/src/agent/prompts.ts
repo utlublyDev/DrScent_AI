@@ -122,7 +122,7 @@ export function buildAnswerPromptWithFacts(
  if (facts.empty ||!facts.products?.length) {
  lines.push('(no matching product found)');
  lines.push(
- 'Nothing matched the request. Tell the customer you could not find that item, ask which name or size they mean, and offer a colleague. Do NOT mention a similar-looking product as if it were what they asked for.',
+   'Nothing matched the request. Say you could not find that item and ask ONE short question (name or size). Do not offer to pass them to a colleague, and do NOT mention a similar-looking product as if it were what they asked for.',
  );
  } else {
  for (const p of facts.products) {
@@ -133,6 +133,12 @@ export function buildAnswerPromptWithFacts(
  lines.push(
    `Quote the price exactly as written (${facts.currency.toUpperCase()}). If several products are listed, name them briefly and let the customer pick. Never invent a size, note, or discount that is not listed.`,
  );
+ if (facts.note) {
+   // Phase 14: best sellers / offers carry one honest line the reply must respect
+   // ("no promotion is running, these are the best sellers") - or a hard stop when the
+   // store has no ranking at all.
+   lines.push(`IMPORTANT: ${facts.note}`);
+ }
  if (facts.interpretedAs) {
    // The customer's word did not exist in the catalogue and was matched phonetically. Say the
    // correction out loud instead of answering "we do not have that" while holding the product.
@@ -145,7 +151,7 @@ export function buildAnswerPromptWithFacts(
  if (facts.empty ||!facts.orders?.length) {
  lines.push('(no order found for this customer)');
  lines.push(
- 'No order is registered to this customer. Say you could not find an order under their number, ask for the order number if they have it, and offer a colleague. Never invent an order status or a tracking number.',
+   'No order is registered to this customer. Say you could not find an order under their number and ask for it. Never invent an order status or a tracking number.',
  );
  } else {
  for (const o of facts.orders) {
@@ -277,4 +283,73 @@ function formatHistory(history: AgentMessage[]): string {
  return history
 .map((m) => `${m.role === 'customer'? 'Customer' : m.role === 'human'? 'Human agent' : 'Agent'}: ${m.content}`)
 .join('\n');
+}
+
+/**
+ * One clarifying question instead of a hand-off (Phase 14, Fix B).
+ *
+ * A tool that found nothing, or a message the planner could not place, used to end the turn
+ * with "a colleague will reply". The customer asked a shopping question and got a promise of
+ * a human - the exact complaint this phase fixes. Now the agent asks, once, with chips, and
+ * keeps the thread.
+ */
+export function buildClarifyReply(
+  language: 'ar' | 'en',
+  kind: 'product' | 'order' | 'policy',
+  topic?: 'delivery' | 'payment' | 'returns',
+): string {
+  if (kind === 'order') {
+    return language === 'ar'
+      ? 'ما لقيت طلب مطابق. ابعتلي رقم الطلب (مثلاً 48) أو البريد اللي طلبت فيه وأتحقق لك.'
+      : 'I could not match an order to that. Send me the order number (for example 48) or the email you ordered with and I will check it for you.';
+  }
+  if (kind === 'policy') {
+    if (topic === 'returns') {
+      return language === 'ar'
+        ? 'الاسترجاع والاستبدال يحتاج مراجعة حالة الطلب. هو طلب وصلك خلاص؟ ابعتلي رقم الطلب وأتحقق لك شنو ينطبق عليه.'
+        : 'Returns and exchanges depend on the order itself. Is this about an order you already received? Send me the order number and I will check what applies.';
+    }
+    if (topic === 'payment') {
+      return language === 'ar'
+        ? 'طرق الدفع تختلف حسب المدينة وشركة التوصيل. أي مدينة توصل لها؟ وأأكد لك الخيارات المتاحة.'
+        : 'Payment options depend on your city and courier. Which city are you ordering to? I will confirm exactly what is available.';
+    }
+    return language === 'ar'
+      ? 'التوصيل يختلف حسب المدينة. أي مدينة توصل لها؟ وأأكد لك خيارات الشحن والمدة.'
+      : 'Delivery varies by city. Which city are you ordering to? I will confirm the shipping options and timing.';
+  }
+  return language === 'ar'
+    ? 'أبشر أساعدك تختار. تدور بخاخ أقمشة، زيت عطري، أو جهاز تعطير؟'
+    : 'Happy to help you choose. Are you after a fabric spray, an aroma oil, or a diffuser?';
+}
+
+/**
+ * Delivery and payment answered from the store itself: the shipping options it really offers
+ * and the payment providers enabled on the region. No ETA is quoted because Medusa does not
+ * carry one, and no method is promised that the region does not have.
+ */
+export function buildPolicyReply(
+  language: 'ar' | 'en',
+  topic: 'delivery' | 'payment' | 'returns',
+  fact: { options: Array<{ name: string }>; market: string | null },
+): string {
+  // Medusa carries duplicate shipping options ("Standard Delivery — Saudi Arabia" three
+  // times), so the list is deduped before it is read out loud.
+  const names = [...new Set(fact.options.map((o) => o.name).filter(Boolean))];
+  const place = fact.market ? fact.market.replace(/\b\w/g, (c) => c.toUpperCase()) : '';
+  if (topic === 'delivery') {
+    if (names.length === 0) return buildClarifyReply(language, 'policy', 'delivery');
+    if (language === 'ar') {
+      return `خيارات التوصيل${place ? ` إلى ${place}` : ' عندنا'}: ${names.join('، ')}. قل لي المدينة بالتحديد وأأكد لك الخيار المناسب لك.`;
+    }
+    return `Our delivery options${place ? ` for ${place}` : ''} are ${names.join(', ')}. Tell me the exact city and I will confirm which one applies to you.`;
+  }
+  if (topic === 'payment') {
+    if (names.length === 0) return buildClarifyReply(language, 'policy', 'payment');
+    if (language === 'ar') {
+      return `الدفع يتم في صفحة إتمام الطلب، والخيارات المتاحة${place ? ` إلى ${place}` : ' عندنا'}: ${names.join('، ')}. قل لي المدينة وأأكد لك خياراتك.`;
+    }
+    return `Payment is completed at checkout, with ${names.join(', ')} enabled${place ? ` for ${place}` : ''}. Tell me your city and I will confirm your options.`;
+  }
+  return buildClarifyReply(language, 'policy', 'returns');
 }

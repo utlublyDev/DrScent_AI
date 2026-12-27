@@ -37,13 +37,32 @@ export interface OrderFact {
   matchesRequestedNumber?: boolean;
 }
 
+/**
+ * What the store says about delivery and payment for one market. Read live from Medusa's
+ * shipping options and region payment providers - the agent may quote these names, and may
+ * not invent a delivery time or a payment method that is not here.
+ */
+export interface PolicyFact {
+  topic: 'delivery' | 'payment' | 'returns';
+  /** ISO country of the market being answered, when known. */
+  market: string | null;
+  options: Array<{ name: string; price: string | null; currency: string | null }>;
+  /** What the storefront actually offers, in the customer's language, built from `options`. */
+  summary: string;
+}
+
 export interface BusinessFacts {
-  kind: 'products' | 'orders';
+  kind: 'products' | 'orders' | 'policy';
+  policy?: PolicyFact;
   currency: string;
   products?: ProductFact[];
   orders?: OrderFact[];
   /** The lookup ran and found nothing - the agent must say so, never invent a substitute. */
   empty: boolean;
+  /** Where the products came from ("collection" / "sales" / "config" / "promotion"), journalled. */
+  source?: string;
+  /** One line the answer must respect (e.g. "no offers are running, these are best sellers"). */
+  note?: string;
   /**
    * Set when the customer's words were matched phonetically to a catalogue term
    * ("Audi fabric spray" -> "oudy"). The answer may confirm the correction out loud.
@@ -72,4 +91,20 @@ export interface CommerceTools {
     email?: string | null;
     orderNumber?: string | null;
   }): Promise<OrderFact[]>;
+  /**
+   * Curated best sellers (Phase 14, Fix A). Precedence is fixed and honest:
+   * a Medusa `best-sellers` collection, else top sellers by real order quantity,
+   * else the configured handle list. Returns `source` so the journal records which
+   * one answered - the agent never presents a hand-picked list as sales data.
+   */
+  bestSellers?(options?: { limit?: number }): Promise<ProductSearchResult & { source: BestSellerSource }>;
+  /**
+   * Products with a price the customer actually pays less than the catalogue price for.
+   * No live promotion means an empty list, never an invented discount.
+   */
+  offers?(options?: { limit?: number }): Promise<ProductSearchResult & { source: string }>;
+  /** Delivery / payment / returns facts for the visitor's market. */
+  policy?(topic: 'delivery' | 'payment' | 'returns', market?: string | null): Promise<PolicyFact>;
 }
+
+export type BestSellerSource = 'collection' | 'sales' | 'config' | 'none';

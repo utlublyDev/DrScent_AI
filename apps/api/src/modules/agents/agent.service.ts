@@ -185,6 +185,9 @@ export class AgentService {
           // data" and "holding reply" has to be queryable after the fact (Phase 12 acceptance).
           factCount: result.factCount ?? 0,
           factsKind: result.factsKind ?? null,
+          // Which rule routed the turn (Phase 14, Fix B): the escalation rate is only
+          // reviewable if the journal says whether the planner or the classifier decided.
+          planReason: result.planReason ?? null,
         },
       },
     });
