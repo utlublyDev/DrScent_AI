@@ -14,6 +14,8 @@ export interface ProductVariantFact {
   title: string;
   /** Formatted for the customer, e.g. "AED 19.95". */
   price: string;
+  /** Numeric price in the market currency, so the widget can show a live qty total. */
+  amount?: number | null;
   currency: string;
   inStock: boolean;
   sku: string | null;

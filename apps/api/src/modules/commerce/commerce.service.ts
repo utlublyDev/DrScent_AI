@@ -507,6 +507,7 @@ export class CommerceService implements CommerceTools {
           id: String(row.id),
           title: row.title ?? 'Standard',
           price: rowPrice === null ? 'price on request' : `${this.currency.toUpperCase()} ${rowPrice.toFixed(2)}`,
+          amount: rowPrice,
           currency: this.currency,
           inStock: rowAvailable === null ? true : rowAvailable > 0,
           sku: row.sku ?? null,
