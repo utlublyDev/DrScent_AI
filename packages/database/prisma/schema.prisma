@@ -1,0 +1,465 @@
+// Dr. Scent AI Customer Service Platform - core schema (Phase 1)
+// Multi-tenant by design: every business row carries tenantId.
+// Phase 2+ adds: Product, Order, SupportTicket, KnowledgeDocument, AgentExecution,
+// ToolExecution, HumanApproval, RefundRequest (see docs/architecture/ERD.md).
+
+generator client {
+  // Prisma 7: Rust-free client, generated as TypeScript into src/generated
+  // so the workspace tsc build compiles it to CommonJS like the rest of the package.
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  runtime      = "nodejs"
+}
+
+datasource db {
+  // Prisma 7: the connection URL lives in prisma.config.ts (CLI) and is passed
+  // to PrismaClient as a driver adapter at runtime (see src/index.ts).
+  provider = "postgresql"
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  AGENT
+  ANALYST
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum CustomerStatus {
+  ACTIVE
+  BLOCKED
+  PENDING
+}
+
+/// How this customer was identified. PHONE is the only kind that can be trusted
+/// to be a real WhatsApp account holder; LID is a privacy identifier that must be
+/// verified by a human before the AI answers anything transactional.
+/// WEB is an anonymous website visitor: its identityKey is "web:<uuid>", it starts
+/// PENDING, and it can only ever read orders after proving an email or a phone.
+enum IdentityKind {
+  PHONE
+  LID
+  GROUP
+  BROADCAST
+  WEB
+  UNKNOWN
+}
+
+/// Which front door the conversation came through. One brain, two channels:
+/// the agent, the status machine and the audit trail are shared, only the
+/// transport differs (WhatsApp via WAHA, website via the SSE stream).
+enum Channel {
+  WHATSAPP
+  WEB
+}
+
+enum ConversationStatus {
+  NEW
+  AI_ACTIVE
+  WAITING_FOR_CUSTOMER
+  WAITING_FOR_HUMAN
+  HUMAN_ACTIVE
+  RESOLVED
+  CLOSED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageSenderType {
+  CUSTOMER
+  AI
+  AGENT
+  SYSTEM
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  LOCATION
+  STICKER
+  UNKNOWN
+}
+
+enum MessageDeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum WhatsAppProviderKind {
+  WAHA
+  META_CLOUD
+}
+
+enum WhatsAppSessionStatus {
+  STOPPED
+  STARTING
+  SCAN_QR
+  WORKING
+  FAILED
+}
+
+enum MemoryKind {
+  FACT
+  PREFERENCE
+  EVENT
+  COMPLAINT
+  CONSENT
+}
+
+enum MemorySource {
+  CONVERSATION
+  AGENT_INFERENCE
+  HUMAN_AGENT
+  IMPORT
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  DUPLICATE
+  FAILED
+}
+
+model Tenant {
+  id              String       @id @default(uuid()) @db.Uuid
+  slug            String       @unique
+  name            String
+  status          TenantStatus @default(ACTIVE)
+  defaultLanguage String       @default("ar") @db.VarChar(8)
+  timezone        String       @default("Asia/Dubai") @db.VarChar(64)
+  metadata        Json?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  deletedAt       DateTime?
+
+  users           User[]
+  customers       Customer[]
+  preferences     CustomerPreference[]
+  memories        CustomerMemory[]
+  sessions        WhatsAppSession[]
+  conversations   Conversation[]
+  webSessions     WebSession[]
+  messages        Message[]
+  webhookEvents   WebhookEvent[]
+  auditLogs       AuditLog[]
+
+  @@index([status])
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @db.Uuid
+  email        String    @db.VarChar(254)
+  fullName     String    @db.VarChar(160)
+  role         UserRole  @default(AGENT)
+  passwordHash String?
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversations     Conversation[] @relation("AssignedConversations")
+  sentMessages      Message[]      @relation("SentByUser")
+
+  @@unique([tenantId, email])
+  @@index([tenantId, role])
+}
+
+model Customer {
+  id                 String         @id @default(uuid()) @db.Uuid
+  tenantId           String         @db.Uuid
+  /// Canonical identity key: E.164 digits for PHONE, "lid:<id>" for privacy ids.
+  identityKey        String         @db.VarChar(64)
+  identityKind       IdentityKind   @default(PHONE)
+  /// E.164 digits without "+" - only set when identityKind = PHONE.
+  normalizedPhone    String?        @db.VarChar(20)
+  /// WhatsApp chat id as seen in the webhook, e.g. 9715xxxx@c.us
+  waIdentity         String?        @db.VarChar(64)
+  fullName           String?        @db.VarChar(160)
+  email              String?        @db.VarChar(254)
+  /// Set only after the customer proved ownership of `email` with an emailed OTP.
+  /// Order data is never released to an unverified address.
+  emailVerifiedAt    DateTime?
+  preferredLanguage  String         @default("ar") @db.VarChar(8)
+  status             CustomerStatus @default(ACTIVE)
+  tags               String[]       @default([])
+  notes              String?
+  registeredAt       DateTime       @default(now())
+  lastInteractionAt  DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime?
+
+  tenant        Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  preferences   CustomerPreference[]
+  memories      CustomerMemory[]
+  conversations Conversation[]
+  emailChallenges EmailChallenge[]
+  webSessions   WebSession[]
+
+  @@unique([tenantId, identityKey])
+  @@index([tenantId, normalizedPhone])
+  @@index([tenantId, status])
+  @@index([tenantId, lastInteractionAt])
+}
+
+model CustomerPreference {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  customerId String   @db.Uuid
+  key        String   @db.VarChar(64)
+  value      String   @db.VarChar(512)
+  confidence Float    @default(1)
+  source     MemorySource @default(CONVERSATION)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, key])
+  @@index([tenantId, key])
+}
+
+model CustomerMemory {
+  id         String       @id @default(uuid()) @db.Uuid
+  tenantId   String       @db.Uuid
+  customerId String       @db.Uuid
+  kind       MemoryKind   @default(FACT)
+  content    String       @db.Text
+  /// Where this memory came from (message id, agent execution id, agent user id).
+  provenance String       @db.VarChar(256)
+  source     MemorySource @default(CONVERSATION)
+  confidence Float        @default(0.6)
+  importance Int          @default(1)
+  expiresAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  deletedAt  DateTime?
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId, createdAt])
+  @@index([tenantId, expiresAt])
+}
+
+/// One-time email verification challenge.
+///
+/// The code is stored as a SHA-256 hash with an expiry and an attempt counter: deciding
+/// "this code is valid" happens in the backend (VerificationService) and never in the
+/// model, so no prompt can ever bypass identity checks.
+model EmailChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @db.Uuid
+  customerId String    @db.Uuid
+  email      String    @db.VarChar(254)
+  codeHash   String    @db.VarChar(128)
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId, createdAt])
+  @@index([expiresAt])
+}
+
+/// One browser chat session on the website.
+///
+/// The browser holds a random bearer token; only its SHA-256 hash is stored here, so a
+/// database dump never yields a usable credential. The session is the tenant boundary for
+/// every anonymous web call: the API resolves tenant + customer from this row and never
+/// from anything the browser sent.
+model WebSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @db.Uuid
+  /// Anonymous WEB customer; becomes the linked PHONE customer after an OTP link.
+  customerId     String?   @db.Uuid
+  conversationId String?   @db.Uuid
+  /// SHA-256 of the bearer token handed to the browser.
+  tokenHash      String    @unique @db.VarChar(128)
+  locale         String    @default("en") @db.VarChar(8)
+  /// Market the widget is showing (AE/SA/QA/KW/BH/OM), used for currency/context.
+  market         String?   @db.VarChar(8)
+  /// Storefront cart the visitor is carrying, if any (context only - the agent cannot mutate it).
+  cartId         String?   @db.VarChar(128)
+  /// Backend-derived page context: { path, productHandle }. Never trusted from the client at reply time.
+  pageContext    Json?
+  userAgent      String?   @db.VarChar(256)
+  lastSeenAt     DateTime  @default(now())
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, lastSeenAt])
+  @@index([expiresAt])
+}
+
+/// One-time code proving a web visitor owns a known WhatsApp number.
+///
+/// Same construction as EmailChallenge (salted SHA-256, expiry, attempt counter) but the
+/// code travels over WhatsApp: the visitor proves control of the phone, the backend then
+/// marks that PHONE customer verified and folds the anonymous web identity into it.
+model PhoneChallenge {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @db.Uuid
+  webSessionId    String    @db.Uuid
+  /// The PHONE customer whose number is being proven (target of the merge).
+  phoneCustomerId String    @db.Uuid
+  phoneDigits     String    @db.VarChar(20)
+  codeHash        String    @db.VarChar(128)
+  attempts        Int       @default(0)
+  expiresAt       DateTime
+  consumedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([tenantId, webSessionId, createdAt])
+  @@index([expiresAt])
+}
+
+model WhatsAppSession {
+  id              String                @id @default(uuid()) @db.Uuid
+  tenantId        String                @db.Uuid
+  provider        WhatsAppProviderKind  @default(WAHA)
+  /// Provider-side session name, e.g. WAHA session "default".
+  externalId      String                @db.VarChar(64)
+  status          WhatsAppSessionStatus @default(STOPPED)
+  phoneNumber     String?               @db.VarChar(20)
+  webhookSecret   String?               @db.VarChar(256)
+  lastConnectedAt DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+
+  @@unique([tenantId, provider, externalId])
+  @@index([tenantId, status])
+}
+
+model Conversation {
+  id             String             @id @default(uuid()) @db.Uuid
+  tenantId       String             @db.Uuid
+  customerId     String             @db.Uuid
+  sessionId      String?            @db.Uuid
+  /// Transport this thread lives on. A WhatsApp conversation is addressed through its
+  /// WAHA session; a WEB one is addressed through its WebSession token.
+  channel        Channel            @default(WHATSAPP)
+  status         ConversationStatus @default(NEW)
+  language       String             @default("ar") @db.VarChar(8)
+  subject        String?            @db.VarChar(200)
+  /// LangGraph checkpointer thread id - one thread per conversation.
+  threadId       String             @db.VarChar(128)
+  assignedUserId String?            @db.Uuid
+  summary        String?            @db.Text
+  lastMessageAt  DateTime?
+  closedAt       DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  session  WhatsAppSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  assigned User?            @relation("AssignedConversations", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  messages Message[]
+  webSessions WebSession[]
+
+  @@unique([tenantId, threadId])
+  @@index([tenantId, status, lastMessageAt])
+  @@index([tenantId, customerId])
+  @@index([tenantId, channel, status])
+}
+
+model Message {
+  id           String                @id @default(uuid()) @db.Uuid
+  tenantId     String                @db.Uuid
+  conversationId String              @db.Uuid
+  /// Mirrors the conversation's channel so a mixed-tenant export never has to join.
+  channel      Channel               @default(WHATSAPP)
+  direction    MessageDirection
+  senderType   MessageSenderType
+  senderUserId String?               @db.Uuid
+  /// Provider message id (WAHA id). Unique per tenant => idempotent webhook handling.
+  externalId   String?               @db.VarChar(128)
+  type         MessageType           @default(TEXT)
+  body         String?               @db.Text
+  mediaUrl     String?               @db.Text
+  status       MessageDeliveryStatus @default(PENDING)
+  /// Renderable extras the widget needs (product cards, quick-reply chips). Null on
+  /// WhatsApp, where the transport is plain text.
+  metadata     Json?
+  /// Redacted provider payload, kept for forensics. Never contains secrets.
+  raw          Json?
+  sentAt       DateTime?
+  createdAt    DateTime              @default(now())
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderUser   User?        @relation("SentByUser", fields: [senderUserId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, externalId])
+  @@index([conversationId, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, channel, createdAt])
+}
+
+model WebhookEvent {
+  id         String             @id @default(uuid()) @db.Uuid
+  tenantId   String?            @db.Uuid
+  provider   WhatsAppProviderKind
+  eventType  String             @db.VarChar(64)
+  /// Idempotency key derived from provider payload (e.g. message id + event type).
+  dedupeKey  String             @db.VarChar(160)
+  status     WebhookEventStatus @default(RECEIVED)
+  payload    Json
+  attempts   Int                @default(1)
+  error      String?            @db.Text
+  receivedAt DateTime           @default(now())
+  processedAt DateTime?
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([dedupeKey])
+  @@index([tenantId, receivedAt])
+  @@index([status, receivedAt])
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String?  @db.Uuid
+  actorType    String   @db.VarChar(24)
+  actorId      String?  @db.VarChar(64)
+  action       String   @db.VarChar(96)
+  resourceType String?  @db.VarChar(64)
+  resourceId   String?  @db.VarChar(64)
+  metadata     Json?
+  ipAddress    String?  @db.VarChar(64)
+  createdAt    DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([action, createdAt])
+}

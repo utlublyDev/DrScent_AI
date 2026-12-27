@@ -1,0 +1,22 @@
+{
+  "name": "@drscent/ai",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "smoke": "tsx src/smoke.ts",
+    "smoke:agent": "tsx src/smoke-agent.ts"
+  },
+  "dependencies": {
+    "@drscent/security": "0.1.0",
+    "@drscent/shared": "0.1.0",
+    "@langchain/core": "^1.5.7",
+    "@langchain/langgraph": "^1.8.2",
+    "@langchain/openai": "^1.9.1",
+    "dotenv": "^17",
+    "zod": "4.6.7"
+  }
+}

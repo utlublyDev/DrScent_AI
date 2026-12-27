@@ -1,0 +1,77 @@
+import { Body, Controller, Get, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import { WHATSAPP_PROVIDER, type WhatsAppProvider } from '@drscent/whatsapp';
+import { AdminKeyGuard } from '../../common/security/admin-key.guard';
+import { TenantGuard } from '../../common/tenancy/tenant.guard';
+import { Tenant } from '../../common/tenancy/tenant.decorator';
+import type { TenantContext } from '../../common/http/request.types';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import { WhatsappService } from './whatsapp.service';
+import { SessionsService } from './sessions.service';
+import { PresenceService } from './presence.service';
+
+const sendSchema = z.object({
+  chatId: z.string().min(5).max(32),
+  text: z.string().min(1).max(4096),
+  session: z.string().min(1).max(64).optional(),
+});
+
+const wireSchema = z.object({ session: z.string().min(1).max(64) });
+const bindSchema = z.object({ session: z.string().min(1).max(64) });
+
+/** Operational endpoints for the WhatsApp integration. Guarded like any admin surface. */
+@Controller('api/v1/whatsapp')
+@UseGuards(AdminKeyGuard, TenantGuard)
+export class WhatsappController {
+  constructor(
+    @Inject(WHATSAPP_PROVIDER) private readonly provider: WhatsAppProvider,
+    private readonly whatsapp: WhatsappService,
+    private readonly sessions: SessionsService,
+    private readonly presence: PresenceService,
+  ) {}
+
+  /** Is the number advertising itself as online, and can this engine show "typing..."? */
+  @Get('presence')
+  presenceStatus() {
+    return this.presence.status();
+  }
+
+  @Get('sessions')
+  async sessionsList(@Tenant() tenant: TenantContext) {
+    const [live, bound] = await Promise.all([this.provider.listSessions(), this.sessions.listForTenant(tenant.tenantId)]);
+    return {
+      provider: this.provider.kind,
+      bound: bound.map((s) => ({ externalId: s.externalId, status: s.status, phoneNumber: s.phoneNumber, lastConnectedAt: s.lastConnectedAt })),
+      live,
+    };
+  }
+
+  @Post('messages')
+  send(
+    @Tenant() tenant: TenantContext,
+    @Body(new ZodValidationPipe(sendSchema)) body: { chatId: string; text: string; session?: string },
+  ) {
+    return this.whatsapp.sendText({
+      tenantId: tenant.tenantId,
+      ...(body.session ? { sessionExternalId: body.session } : {}),
+      chatId: body.chatId,
+      text: body.text,
+      senderType: 'AGENT',
+    });
+  }
+
+  /** Explicitly binds a provider session to the calling tenant. */
+  @Post('sessions/bind')
+  async bind(@Tenant() tenant: TenantContext, @Body(new ZodValidationPipe(bindSchema)) body: { session: string }) {
+    const bound = await this.sessions.bindExplicit(tenant.tenantId, body.session);
+    const live = (await this.provider.listSessions()).find((s) => s.externalId === body.session);
+    if (live) await this.sessions.applySnapshot(bound, live);
+    return { externalId: bound.externalId, tenantId: bound.tenantId, status: bound.status };
+  }
+
+  /** Registers this API as the webhook receiver for a session (idempotent). */
+  @Post('webhooks/wire')
+  wire(@Body(new ZodValidationPipe(wireSchema)) body: { session: string }) {
+    return this.whatsapp.wireWebhooks(body.session);
+  }
+}

@@ -1,0 +1,69 @@
+# Dr. Scent AI Customer Service Platform - local development infrastructure
+# Ports are chosen to avoid every service already running on this Mac
+# (:5432 native postgres, :5433 Accorda, :5434 langfuse pg, :6379 langfuse redis,
+#  :6333/:6334 ai-agent qdrant, :3000 langfuse, :3010 WAHA, :9100 medusa, :3100 storefront).
+name: drscent-ai
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: drscent-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      POSTGRES_DB: ${PG_DB}
+      # Deterministic collation so ORDER BY on names is stable in ar/en.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d ${PG_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+
+  redis:
+    image: redis:7
+    container_name: drscent-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: drscent-qdrant
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6335:6333"
+      - "127.0.0.1:6336:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    # No healthcheck: the image has no curl/wget and /bin/sh is dash, so a
+    # /dev/tcp probe would report false negatives. The API verifies Qdrant in /health.
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+
+volumes:
+  pg_data: {}
+  redis_data: {}
+  qdrant_data: {}

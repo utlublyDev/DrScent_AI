@@ -1,0 +1,442 @@
+import { END, START, StateGraph } from '@langchain/langgraph';
+import { ChatOpenAI } from '@langchain/openai';
+import { screenInput } from '@drscent/security';
+import type { LlmClientConfig } from '../llm';
+import {
+  AgentStateAnnotation,
+  classificationSchema,
+  type AgentResult,
+  type AgentState,
+  type Classification,
+} from './agent-state';
+import {
+  buildAnswerPrompt,
+  buildAnswerPromptWithFacts,
+  buildChips,
+  buildClassificationPrompt,
+  buildEscalationReply,
+  buildNeedEmailReply,
+  buildNoDataReply,
+  buildSystemPrompt,
+} from './prompts';
+import type { BusinessFacts, CommerceTools, ProductFact } from './tools';
+import type { ProductCard } from './agent-state';
+
+export interface GraphOptions {
+  llm: LlmClientConfig;
+  /** Below this classification confidence the agent hands over instead of guessing. */
+  confidenceThreshold?: number;
+  /**
+   * Real business lookups (products, orders). When absent the graph keeps its old
+   * behaviour: every factual question escalates.
+   */
+  commerce?: CommerceTools;
+}
+
+/** Recent turns the classifier sees. The answer node still gets the full history. */
+const CLASSIFY_HISTORY_TURNS = 6;
+
+/**
+ * The supervisor graph.
+ *
+ *   START -> classify -> (answer | escalate) -> END
+ *
+ * Deliberately small: one model, two decisions, zero improvisation. Business tools
+ * (orders, product search, policies) are added in Phases 6-7 and will hang off the
+ * escalate branch as additional conditional edges.
+ */
+export class CustomerServiceGraph {
+  private readonly model: ChatOpenAI;
+  private readonly classifyModel: ChatOpenAI;
+  private readonly modelName: string;
+  private readonly confidenceThreshold: number;
+  private readonly commerce: CommerceTools | undefined;
+  private readonly graph;
+
+  constructor(options: GraphOptions) {
+    const configuration = {
+      baseURL: options.llm.baseUrl,
+      ...(options.llm.apiKey ? { apiKey: options.llm.apiKey } : {}),
+    };
+    // Measured on Ollama Cloud: this endpoint honours `reasoning_effort: "none"` and
+    // drops the hidden reasoning block entirely (118 -> 30 completion tokens on the
+    // classifier, identical JSON, 1.34s -> 1.10s). Without it the model "thinks" before
+    // every greeting, and with a max_tokens cap the thinking can even consume the whole
+    // budget and return empty content.
+    const modelKwargs = options.llm.reasoningEffort
+      ? ({ reasoning_effort: options.llm.reasoningEffort } as Record<string, unknown>)
+      : undefined;
+    const answerTokens = options.llm.maxOutputTokens ?? 512;
+
+    this.model = new ChatOpenAI({
+      model: options.llm.defaultModel,
+      temperature: 0.2,
+      maxTokens: answerTokens,
+      ...(modelKwargs ? { modelKwargs } : {}),
+      // Any OpenAI-compatible endpoint: Ollama (local or cloud), OpenAI, vLLM...
+      configuration,
+    });
+    // The classifier only emits ~40 tokens of JSON - a separate, tighter budget keeps a
+    // broken model from spending the reply's budget on a classification.
+    this.classifyModel = new ChatOpenAI({
+      model: options.llm.defaultModel,
+      temperature: 0,
+      maxTokens: Math.min(answerTokens, 256),
+      ...(modelKwargs ? { modelKwargs } : {}),
+      configuration,
+    });
+    this.modelName = options.llm.defaultModel;
+    this.confidenceThreshold = options.confidenceThreshold ?? 0.55;
+    this.commerce = options.commerce;
+
+    this.graph = new StateGraph(AgentStateAnnotation)
+      .addNode('screen', (state: AgentState) => this.screen(state))
+      .addNode('classify', async (state: AgentState) => this.classify(state))
+      .addNode('tools', async (state: AgentState) => this.gather(state))
+      .addNode('answer', async (state: AgentState) => this.answer(state))
+      .addNode('escalate', async (state: AgentState) => this.escalate(state))
+      .addEdge(START, 'screen')
+      // A suspicious message never reaches the model: it is escalated and journalled.
+      .addConditionalEdges('screen', (state: AgentState) => (state.security?.verdict === 'suspicious' ? 'escalate' : 'classify'), {
+        classify: 'classify',
+        escalate: 'escalate',
+      })
+      .addConditionalEdges('classify', (state: AgentState) => this.route(state), {
+        tools: 'tools',
+        answer: 'answer',
+        escalate: 'escalate',
+      })
+      // A tool may resolve the turn without the model (e.g. "send me your email first"):
+      // then the node already wrote the reply and we go straight to END.
+      // A tool that came back empty never becomes an answer either: the customer gets the
+      // honest "I could not find it" reply and a human owns the thread.
+      .addConditionalEdges(
+        'tools',
+        (state: AgentState) => (state.reply ? 'end' : state.facts && !state.facts.empty ? 'answer' : 'escalate'),
+        { end: END, answer: 'answer', escalate: 'escalate' },
+      )
+      .addEdge('answer', END)
+      .addEdge('escalate', END)
+      .compile();
+  }
+
+  async invoke(request: AgentState['request']): Promise<AgentResult> {
+    const started = Date.now();
+    const final = await this.graph.invoke({ request });
+    const classification = final.classification as Classification;
+    const facts = final.facts as BusinessFacts | null;
+    const language = classification?.language ?? request.language;
+    const decision = final.decision ?? 'escalate';
+
+    // Cards come from a tool result and nothing else, so a card can never show a price or
+    // an image the store did not return. Chips are deterministic copy (buildChips).
+    const cards =
+      facts?.kind === 'products' && facts.products?.length ? facts.products.map(toProductCard) : undefined;
+    const chips = buildChips(classification?.intent ?? 'other', language, request.channel, {
+      hasCards: Boolean(cards?.length),
+      escalated: decision === 'escalate',
+    });
+
+    return {
+      decision,
+      intent: classification?.intent ?? 'other',
+      confidence: classification?.confidence ?? 0,
+      language,
+      reply: final.reply ?? '',
+      escalationReason: final.escalationReason ?? null,
+      usage: final.usage ?? { calls: 0, promptTokens: 0, completionTokens: 0 },
+      latencyMs: Date.now() - started,
+      model: this.modelName,
+      ...(facts ? { factCount: (facts.products?.length ?? 0) + (facts.orders?.length ?? 0), factsKind: facts.kind } : {}),
+      ...(cards?.length ? { cards } : {}),
+      ...(chips.length ? { chips } : {}),
+    };
+  }
+
+  // ------------------------------------------------------------------ nodes
+
+  /** Deterministic layer 1: no model call, no cost, no chance of being talked out of it. */
+  private screen(state: AgentState): Partial<AgentState> {
+    return { security: screenInput(state.request.message) };
+  }
+
+  private async classify(state: AgentState): Promise<Partial<AgentState>> {
+    // The classifier only judges the LAST message; older turns are context, and carrying
+    // all 12 of them costs prompt tokens on every single reply for no accuracy gain.
+    const request =
+      state.request.history.length > CLASSIFY_HISTORY_TURNS
+        ? { ...state.request, history: state.request.history.slice(-CLASSIFY_HISTORY_TURNS) }
+        : state.request;
+    const messages: Array<{ role: 'system' | 'user'; content: string }> = [
+      { role: 'system', content: buildSystemPrompt(request) },
+      { role: 'user', content: buildClassificationPrompt(request) },
+    ];
+
+    let usage = state.usage;
+    let classification: Classification | null = null;
+
+    // This endpoint does not honour json_schema/function calling (measured: it wraps
+    // the object in markdown), so we ask for bare JSON, extract it, validate it with
+    // Zod, and retry once with a repair instruction. If it still fails we do NOT
+    // guess - the graph escalates to a human.
+    for (let attempt = 0; attempt < 2 && !classification; attempt += 1) {
+      const response = await this.classifyModel.invoke(
+        attempt === 0
+          ? messages
+          : [
+              ...messages,
+              { role: 'user', content: 'Your previous reply was not valid JSON. Respond again with ONLY the JSON object.' },
+            ],
+      );
+      usage = addUsage(usage, {
+        promptTokens: response.usage_metadata?.input_tokens ?? 0,
+        completionTokens: response.usage_metadata?.output_tokens ?? 0,
+      });
+      classification = parseClassification(contentToText(response.content), request.language);
+    }
+
+    return {
+      classification:
+        classification ?? {
+          intent: 'other',
+          language: request.language,
+          confidence: 0,
+          requiresBusinessData: true,
+          requiresHuman: true,
+          reason: 'classifier output could not be parsed; escalating rather than guessing',
+        },
+      usage,
+    };
+  }
+
+  private route(state: AgentState): 'tools' | 'answer' | 'escalate' {
+    const c = state.classification;
+    if (!c) return 'escalate';
+    if (c.requiresHuman) return 'escalate';
+    if (!c.confidence || c.confidence < this.confidenceThreshold) return 'escalate';
+    if (c.requiresBusinessData) {
+      // A real lookup is only allowed for the two intents that have a tool behind them.
+      // Policies and refunds have no source of truth yet, so they still escalate.
+      const hasTool =
+        this.commerce && (c.intent === 'product_question' || c.intent === 'order_status');
+      return hasTool ? 'tools' : 'escalate';
+    }
+    // Only genuinely conversational intents are answered by the model.
+    return c.intent === 'greeting' || c.intent === 'general_question' || c.intent === 'other'
+      ? 'answer'
+      : 'escalate';
+  }
+
+  /**
+   * Calls exactly one tool, chosen by intent. A tool failure is not an error for the
+   * caller: `facts: null` routes straight to escalation, so a Medusa outage degrades to
+   * "a colleague will check" instead of a wrong price.
+   */
+  private async gather(state: AgentState): Promise<Partial<AgentState>> {
+    const classification = state.classification as Classification;
+    if (!this.commerce) return { facts: null };
+
+    try {
+      if (classification.intent === 'order_status') {
+        const { email, emailVerified, phoneDigits } = state.request.customer;
+        // Order data is identity-bound: without a verified email the only correct answer is
+        // to ask for one. Written in code so the model can never skip the check.
+        if (!emailVerified) {
+          return {
+            decision: 'answer',
+            reply: buildNeedEmailReply(state.request.language),
+            escalationReason: null,
+          };
+        }
+        const orders = await this.commerce.recentOrders({
+          email,
+          phoneDigits,
+          // The number the customer named, if any: "order 19", "#19", "طلبي رقم ١٩".
+          // It only decides which of THEIR orders to lead with - the identity filter above
+          // already decided whose orders are visible at all.
+          orderNumber: extractOrderNumber(state.request.message),
+        });
+        return {
+          facts: { kind: 'orders', currency: orders[0]?.currency?.toLowerCase() ?? 'aed', orders, empty: orders.length === 0 },
+        };
+      }
+
+      // Search the English catalogue with the keywords the classifier produced; fall back
+      // to the raw message when it gave none.
+      const query = (classification.searchQuery ?? '').trim() || state.request.message;
+      const result = await this.commerce.searchProducts(query);
+      return {
+        facts: {
+          kind: 'products',
+          currency: result.products[0]?.currency?.toLowerCase() ?? 'aed',
+          products: result.products,
+          empty: result.products.length === 0,
+          ...(result.interpretedAs ? { interpretedAs: result.interpretedAs } : {}),
+        },
+      };
+    } catch {
+      // Fail closed: no facts -> escalate with the deterministic holding reply.
+      return { facts: null };
+    }
+  }
+
+  private async answer(state: AgentState): Promise<Partial<AgentState>> {
+    const request = state.request;
+    const classification = state.classification as Classification;
+    const facts = state.facts;
+
+    const response = await this.model.invoke([
+      { role: 'system', content: buildSystemPrompt(request, { businessData: Boolean(facts && !facts.empty) }) },
+      ...request.history.map((m) => ({
+        role: m.role === 'customer' ? ('user' as const) : ('assistant' as const),
+        content: m.content,
+      })),
+      {
+        role: 'user',
+        content: facts ? buildAnswerPromptWithFacts(request, classification, facts) : buildAnswerPrompt(request, classification),
+      },
+    ]);
+
+    const text = (typeof response.content === 'string' ? response.content : JSON.stringify(response.content)).trim();
+    // An empty or truncated reply must never reach the customer: an empty WhatsApp
+    // message looks like the bot broke. Fall back to the deterministic holding reply
+    // and let a human own the thread.
+    if (!text || response.response_metadata?.finish_reason === 'length') {
+      return {
+        decision: 'escalate',
+        escalationReason: text ? 'answer_truncated' : 'answer_empty',
+        reply: buildEscalationReply(request.language, classifyReason(classification, request)),
+        usage: addUsage(state.usage, {
+          promptTokens: response.usage_metadata?.input_tokens ?? 0,
+          completionTokens: response.usage_metadata?.output_tokens ?? 0,
+        }),
+      };
+    }
+    return {
+      decision: 'answer',
+      reply: text,
+      usage: addUsage(state.usage, {
+        promptTokens: response.usage_metadata?.input_tokens ?? 0,
+        completionTokens: response.usage_metadata?.output_tokens ?? 0,
+      }),
+    };
+  }
+
+  private escalate(state: AgentState): Partial<AgentState> {
+    const request = state.request;
+    const classification = state.classification;
+    const facts = state.facts;
+    // An empty tool result gets its own honest reply, not the generic holding line.
+    if (facts?.empty && state.security?.verdict !== 'suspicious') {
+      const kind = facts.kind === 'orders' ? ('orders' as const) : ('products' as const);
+      return {
+        decision: 'escalate',
+        escalationReason: facts.kind === 'orders' ? 'order_not_found' : 'product_not_found',
+        reply: buildNoDataReply(classification?.language ?? request.language, kind),
+      };
+    }
+    const reason =
+      state.security?.verdict === 'suspicious' ? 'security_concern' : classifyReason(classification, request);
+    return {
+      decision: 'escalate',
+      escalationReason: reason,
+      // Deterministic holding message: no model, no invented facts.
+      reply: buildEscalationReply(classification?.language ?? request.language, reason),
+    };
+  }
+}
+
+/**
+ * The order number the customer named, or null.
+ *
+ * Customers say "order 19", "#19", "طلبي رقم ١٩", "الاوردر 19". A bare number is NOT treated as
+ * an order number: "56.50" or a phone fragment must never be mistaken for one, and the answer
+ * node copes fine with the recent-orders list when no number was given.
+ */
+export function extractOrderNumber(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const ascii = text.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  const patterns = [
+    /(?:order|اوردر|أوردر|الاوردر|طلبية|طلبي)\s*(?:no\.?|number|رقم|#)?\s*#?\s*(\d{1,6})/i,
+    /#\s*(\d{1,6})\b/,
+  ];
+  for (const re of patterns) {
+    const m = re.exec(ascii);
+    if (m?.[1]) return String(Number(m[1]));
+  }
+  return null;
+}
+
+/** ProductFact -> ProductCard. Pure projection: no new facts are invented here. */
+function toProductCard(p: ProductFact): ProductCard {
+  return {
+    title: p.title,
+    handle: p.handle,
+    price: p.price,
+    currency: p.currency,
+    imageUrl: p.imageUrl ?? null,
+    variantId: p.variantId ?? null,
+    url: p.url,
+    inStock: p.inStock,
+  };
+}
+
+/** Extract the first JSON object from a model reply (fences, prose, markdown are stripped). */
+function extractJsonObject(text: string): unknown | null {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  const candidate = text.slice(start, end + 1);
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    // Some models emit smart quotes or trailing commas - one lenient pass.
+    const cleaned = candidate.replace(/[“”]/g, '"').replace(/,\s*}/g, '}');
+    try {
+      return JSON.parse(cleaned);
+    } catch {
+      return null;
+    }
+  }
+}
+
+function parseClassification(text: string, fallbackLanguage: 'ar' | 'en'): Classification | null {
+  const json = extractJsonObject(text);
+  if (!json) return null;
+  const parsed = classificationSchema.safeParse(json);
+  if (!parsed.success) return null;
+  return { ...parsed.data, language: parsed.data.language ?? fallbackLanguage };
+}
+
+function contentToText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part === 'string' ? part : typeof (part as { text?: string }).text === 'string' ? (part as { text: string }).text : ''))
+      .join(' ');
+  }
+  return String(content ?? '');
+}
+
+function classifyReason(classification: Classification | null, request: AgentState['request']): string {
+  if (!classification) return 'other';
+  // On WhatsApp an unverified identity always parks the thread for a human. On the website an
+  // anonymous visitor is the normal case: the order path is already gated on a verified email
+  // in `gather`, so an unverified visitor may still get product and general answers.
+  if (!request.customer.verified && request.channel !== 'WEB') return 'human_request';
+  if (classification.requiresHuman) return classification.intent;
+  if (classification.requiresBusinessData) return classification.intent;
+  if (classification.confidence < 0.55) return 'other';
+  return classification.intent;
+}
+
+function addUsage(
+  current: { calls: number; promptTokens: number; completionTokens: number },
+  delta: { promptTokens: number; completionTokens: number },
+): { calls: number; promptTokens: number; completionTokens: number } {
+  return {
+    calls: current.calls + 1,
+    promptTokens: current.promptTokens + delta.promptTokens,
+    completionTokens: current.completionTokens + delta.completionTokens,
+  };
+}

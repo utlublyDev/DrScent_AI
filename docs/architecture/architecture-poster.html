@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dr. Scent AI Platform — Architecture</title>
+<style>
+  :root{
+    --bg:#080A0F; --panel:#0F131B; --panel2:#131926; --line:#222B3A;
+    --ink:#EDF1F7; --muted:#8A96A8; --dim:#5C6879;
+    --amber:#F5B544; --amber-dim:#3A2E17;
+    --green:#43D9A3; --blue:#5AA9F8; --violet:#A78BFA; --red:#F2657A;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1600px;height:1000px;overflow:hidden}
+  body{
+    background:
+      radial-gradient(900px 420px at 18% -8%, rgba(245,181,68,.10), transparent 60%),
+      radial-gradient(700px 380px at 92% 4%, rgba(90,169,248,.09), transparent 62%),
+      var(--bg);
+    font-family:-apple-system,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif;
+    color:var(--ink); padding:44px 48px 0; position:relative;
+  }
+  body::after{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background-image:linear-gradient(rgba(255,255,255,.022) 1px, transparent 1px),
+                     linear-gradient(90deg, rgba(255,255,255,.022) 1px, transparent 1px);
+    background-size:40px 40px;
+    mask-image:radial-gradient(1200px 700px at 50% 0%, #000 40%, transparent 100%);
+  }
+  header{display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:22px; position:relative; z-index:2}
+  .eyebrow{font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--amber); font-weight:700}
+  h1{font-size:30px; letter-spacing:-.025em; font-weight:700; margin-top:8px}
+  h1 span{color:var(--muted); font-weight:500}
+  .stamp{text-align:right; font-size:11px; color:var(--dim); line-height:1.7}
+  .stamp b{color:var(--green); font-weight:600}
+
+  .grid{position:relative; z-index:2; display:grid; grid-template-columns: 1044px 1fr; gap:22px}
+  .lane{background:linear-gradient(180deg, rgba(255,255,255,.028), rgba(255,255,255,.008));
+        border:1px solid var(--line); border-radius:16px; padding:18px 18px 16px}
+  .lane-title{font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim);
+              font-weight:700; margin-bottom:14px; display:flex; align-items:center; gap:8px}
+  .lane-title i{width:6px; height:6px; border-radius:2px; background:var(--amber); display:inline-block}
+
+  .step{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; position:relative}
+  .step .n{font-size:9.5px; color:var(--dim); letter-spacing:.1em}
+  .step h3{font-size:13.5px; font-weight:650; margin:4px 0 3px; letter-spacing:-.01em}
+  .step p{font-size:10.5px; color:var(--muted); line-height:1.45}
+  .step .tag{display:inline-block; margin-top:7px; font-size:9px; letter-spacing:.06em;
+             padding:2px 6px; border-radius:5px; background:var(--amber-dim); color:var(--amber); font-weight:600}
+  .step.accent{border-color:#3A3320; box-shadow:inset 0 0 0 1px rgba(245,181,68,.06)}
+  .step.store{background:var(--panel2)}
+
+  .flow{display:grid; gap:12px; align-content:start}
+  .row3{grid-template-columns:repeat(3, 1fr)}
+  .row4{grid-template-columns:repeat(4, 1fr)}
+  .arrow{height:16px; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:11px; letter-spacing:.3em}
+  .stack{display:grid; gap:10px; align-content:start}
+  .mini{display:flex; align-items:center; justify-content:space-between; font-size:10.5px;
+        padding:9px 11px; border:1px solid var(--line); border-radius:9px; background:var(--panel)}
+  .mini b{font-weight:600; font-size:11px}
+  .mini code{font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:9.5px; color:var(--dim)}
+  .dot{width:6px; height:6px; border-radius:50%; display:inline-block; margin-right:6px}
+
+  footer{position:absolute; left:48px; right:48px; bottom:26px; z-index:2;
+         display:grid; grid-template-columns:repeat(3,1fr) 300px; gap:16px; align-items:center;
+         border-top:1px solid var(--line); padding-top:14px}
+  .rule{font-size:10.5px; color:var(--muted); line-height:1.5}
+  .rule b{display:block; color:var(--ink); font-size:11px; font-weight:650; margin-bottom:3px}
+  .ports{font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:9.5px; color:var(--dim); text-align:right; line-height:1.75}
+  .ports b{color:var(--amber); font-weight:600}
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="eyebrow">Phase 1 · Foundation</div>
+      <h1>Dr. Scent AI Customer Service Platform <span>— request path &amp; trust boundaries</span></h1>
+    </div>
+    <div class="stamp">
+      <div><b>VERIFIED</b> · acceptance run green</div>
+      <div>NestJS 12 · Prisma 7 · Postgres 17 · Redis 7 · Qdrant</div>
+      <div>127.0.0.1 only · 2026-12-27</div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="flow">
+      <div class="lane">
+        <div class="lane-title"><i></i>Ingress — untrusted</div>
+        <div class="flow row3">
+          <div class="step">
+            <div class="n">01</div>
+            <h3>WhatsApp customer</h3>
+            <p>Arabic / English text, media, voice. Treated as untrusted data, always.</p>
+          </div>
+          <div class="step">
+            <div class="n">02</div>
+            <h3>WAHA session</h3>
+            <p>QR-paired phone. Core tier, one session. Swappable behind a provider interface.</p>
+            <div class="tag">:3010 · arm-2026.11.1</div>
+          </div>
+          <div class="step accent">
+            <div class="n">03</div>
+            <h3>Webhook gateway</h3>
+            <p>Signature / api-key check, payload validation, dedupe key, rate limit, fast ack.</p>
+            <div class="tag">Phase 2</div>
+          </div>
+        </div>
+        <div class="arrow">▼ ▼ ▼</div>
+        <div class="flow row3">
+          <div class="step">
+            <div class="n">04</div>
+            <h3>Queue + conversation mgr</h3>
+            <p>BullMQ on Redis. Persist message idempotently, own the lifecycle state machine.</p>
+            <div class="tag">Phase 2</div>
+          </div>
+          <div class="step accent">
+            <div class="n">05</div>
+            <h3>Identity resolution</h3>
+            <p>Phone → E.164 → tenant-scoped customer. <b>@lid senders are refused</b>, never guessed.</p>
+            <div class="tag">live in Phase 1</div>
+          </div>
+          <div class="step">
+            <div class="n">06</div>
+            <h3>ExecutionContext</h3>
+            <p>Backend injects { tenantId, customerId, conversationId, language }. No tool takes a customer id.</p>
+            <div class="tag">Phase 3</div>
+          </div>
+        </div>
+        <div class="arrow">▼ ▼ ▼</div>
+        <div class="flow row4">
+          <div class="step">
+            <div class="n">07</div>
+            <h3>LangGraph supervisor</h3>
+            <p>Intent → plan → tools → grounded answer. Short-term checkpoints per thread.</p>
+            <div class="tag">Phase 4</div>
+          </div>
+          <div class="step">
+            <div class="n">08</div>
+            <h3>Input guardrail</h3>
+            <p>Injection &amp; jailbreak screening. Retrieved content is quoted as data, never as instruction.</p>
+            <div class="tag">Phase 8</div>
+          </div>
+          <div class="step accent">
+            <div class="n">09</div>
+            <h3>Typed tools</h3>
+            <p>Zod args + ownership check + risk class. READ / WRITE / SENSITIVE. No SQL, shell or HTTP.</p>
+            <div class="tag">Phase 7</div>
+          </div>
+          <div class="step">
+            <div class="n">10</div>
+            <h3>Approval + output guard</h3>
+            <p>Sensitive actions pause on a LangGraph interrupt tied to one order and amount.</p>
+            <div class="tag">Phase 8</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lane" style="margin-top:0; padding-bottom:18px">
+        <div class="lane-title"><i></i>State &amp; evidence</div>
+        <div class="flow row4">
+          <div class="step store">
+            <h3>PostgreSQL <span style="color:var(--dim);font-size:10px">:5435</span></h3>
+            <p>Source of truth: tenants, customers, conversations, messages, audit. 11 tables, 1 migration applied.</p>
+          </div>
+          <div class="step store">
+            <h3>Redis <span style="color:var(--dim);font-size:10px">:6380</span></h3>
+            <p>Queues, rate limits, checkpoints. Losing it loses no business fact.</p>
+          </div>
+          <div class="step store">
+            <h3>Qdrant <span style="color:var(--dim);font-size:10px">:6335</span></h3>
+            <p>Derived vectors only. Every factual answer resolves through a tool, not the index.</p>
+          </div>
+          <div class="step store">
+            <h3>Langfuse <span style="color:var(--dim);font-size:10px">:3000</span></h3>
+            <p>Traces, token cost, evals. PII masked before send.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="lane">
+      <div class="lane-title"><i></i>Isolation layers</div>
+      <div class="stack">
+        <div class="mini"><span><span class="dot" style="background:var(--amber)"></span><b>TenantGuard</b></span><code>x-tenant-id</code></div>
+        <div class="mini"><span><span class="dot" style="background:var(--amber)"></span><b>Tenant-scoped queries</b></span><code>WHERE tenantId</code></div>
+        <div class="mini"><span><span class="dot" style="background:var(--green)"></span><b>AdminKeyGuard</b></span><code>timing-safe</code></div>
+        <div class="mini"><span><span class="dot" style="background:var(--blue)"></span><b>Zod at every edge</b></span><code>env · body · query</code></div>
+        <div class="mini"><span><span class="dot" style="background:var(--violet)"></span><b>AuditLog</b></span><code>every write</code></div>
+        <div class="mini"><span><span class="dot" style="background:var(--red)"></span><b>PII redaction</b></span><code>pino paths</code></div>
+      </div>
+
+      <div class="lane-title" style="margin-top:22px"><i style="background:var(--blue)"></i>Next phases</div>
+      <div class="stack" style="font-size:10.5px; color:var(--muted); line-height:1.9">
+        <div>2 · WhatsApp provider + webhooks</div>
+        <div>3 · Customer 360 profile</div>
+        <div>4 · LangGraph supervisor</div>
+        <div>5 · Memory (short + long term)</div>
+        <div>6 · RAG over policies &amp; catalogue</div>
+        <div>7 · Orders, products, tickets</div>
+        <div>8 · Guardrails, approvals, RLS</div>
+        <div>9 · Langfuse traces + evals</div>
+        <div>10 · Admin dashboard</div>
+        <div>11 · Production readiness</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="rule"><b>Identity is backend-derived</b>The model never chooses a customer or tenant id.</div>
+    <div class="rule"><b>Tools are the only door</b>No SQL, shell, filesystem or HTTP access from the agent.</div>
+    <div class="rule"><b>Sensitive means approval</b>Refunds and cancellations pause for a human, tied to one order.</div>
+    <div class="ports"><b>9200</b> api · <b>5435</b> pg · <b>6380</b> redis · <b>6335</b> qdrant<br><b>3010</b> waha · <b>3000</b> langfuse · <b>9100</b> medusa</div>
+  </footer>
+</body>
+</html>
