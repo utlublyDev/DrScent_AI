@@ -37,7 +37,7 @@ _Generated 2026-12-28 (UTC) from the live ingest run + live API proof._
 | 2 | `https://dr-scent.com/ar/shop/aroma/زيت-الخريف-العطري-الخريفي-170-مل/` | `TooManyRedirects: Exceeded 30 redirects` |
 | 3 | `https://dr-scent.com/ar/shop/aroma/زيت-عطري-شتوي-عطري-170-مل/` | `TooManyRedirects: Exceeded 30 redirects` |
 
-All three are Arabic aroma-oil product URLs whose server redirect chain loops (site-side issue, same product slugs exist in English and were crawled). They are recorded once with their `lastmod`; a `lastmod` change retries them automatically. They do not block the run.
+All three are Arabic aroma-oil product URLs whose server redirect chain loops. **Root cause (measured 2026-12-28):** the sitemap URL (uppercase percent-encoding) 301s to the lowercase-encoded form, and that lowercase URL **301s to itself** — an infinite self-redirect, so `requests` gives up after 30 hops. Same behaviour on all three. Site-side fix: stop redirecting the lowercase-encoded Arabic slug to itself (or emit the final URL in the sitemap). They are recorded once with their `lastmod`; a `lastmod` change retries them automatically. They do not block the run.
 
 **Crawl robustness added this pass:** per-page `extract_html`/snapshot failures are journaled instead of aborting the run; on re-run, journaled error records (which have no snapshot `file`) are checked before the unchanged-skip branch (previously `KeyError: 'file'`).
 
@@ -73,7 +73,7 @@ Medusa live catalogue: **69 products** (`/admin/products`). Matching: product-pa
 - **Site product pages NOT in Medusa: 238** (report list capped at 200: 130 ar + 70 en). Mostly:
   - diffuser machines not present in the Medusa dev catalogue (`DR MINI`, `STANDALONE`, `ELEGANT`, `ECO`, `CLASSIC`, `Fresh Drive` car devices, …);
   - site-only ranges (`Car Trash`, `Kitchen Apron`, `Scented Polymer – Flora/Secular Woods`, `JASMINE`, `LEMON`, …);
-  - some fabric sprays whose site title/slug (`CRYSTAL`, `FLORA`, `GOLD`) differs from the Medusa handle (`crystal-mini-fabric-spray-100-ml`) — a title-containment rule could link them, left strict to avoid false links.
+  - some fabric spray / oil pages whose title matches a Medusa product name but is a **different product form or size** — e.g. site `CRYSTAL`, `FLORA`, `GOLD`, `OUDI` are *aerosol sprays* while Medusa only holds `*-mini-fabric-spray-100-ml` and `*-portable-aroma-oil-10ml-car-diffuser-oil` for those names; site `BROWN SUGAR` / `GOLD` / `BEAUTY` aroma oils are 170/500 ml bottles while Medusa holds the 10 ml car oil. Name-containment matching was evaluated and deliberately **not** added: it would attach the wrong SKU to those chunks. Left strict so every `product_handle` on a chunk is a true match.
 - **Medusa products NOT on the site: 6** — `automatic-plug-in-aroma-diffuser`, `standalone-big-diffuser-bundle-free-2-aroma-oils`, `wall-mounted-lift-diffuser-elevator-scent-system`, plus Medusa demo drafts `shorts`, `t-shirt` and the test product `phase-2-verification-product-2026-12-26t1237`.
 - **PDF pages matched to a Medusa product: 1 of 74** (the catalogue is mostly machines/ranges that are not in Medusa; 73 pages listed as unmatched by printed page number). Product knowledge therefore answers from the PDF/site chunks while price/stock/variants continue to come from Medusa tools — the intended split.
 
@@ -193,8 +193,8 @@ Raw results: `/tmp/p16-knowledge.json`.
 2. **Delivery policy page still says "24 hours in-city"** while the owner-approved value (and the site banner) is **48h**. Conflict is journaled; the page copy should be corrected on the website.
 3. **Returns policy** is not stored in Medusa or approved config anywhere — the agent answers "no returns policy configured" rather than inventing one. Needs owner text if returns are supported.
 4. **Catalogue mismatch:** 238 site product pages have no Medusa product (diffuser machines, polymers, site-only ranges) and 6 Medusa products (3 real + 3 demo drafts) are not on the site. Price/stock questions about site-only products will not return cards until they exist in Medusa (or a decision to sync).
-5. **The 3 Arabic aroma URLs redirect-loop on the site** — server-side redirect config needs fixing; crawler currently journals and skips them.
-6. **Refresh schedule:** ingestion is manual now (`make ingest`). Suggested cadence (nightly, 10s-delay crawl ≈ 75 min, PDF only on change) needs approval before a scheduler is added.
+5. **The 3 Arabic aroma URLs redirect-loop on the site** — measured root cause: `…/aroma/%d8%a3%d9%88%d8%b4%d9%86-%d8%a8%d8%b1%d9%8a%d8%b2/` (lower-case percent-encoding) returns `301 Location: <itself>`; the upper-case sitemap URL 301s to it. Same for `زيت-الخريف-العطري-الخريفي-170-مل` and `زيت-عطري-شتوي-عطري-170-مل`. Crawler journals and skips them; server redirect rule needs fixing.
+6. **Refresh schedule (proposed, not installed):** `make ingest` is manual today (full run ≈ 75 min: 436 URLs at robots `Crawl-delay: 10` + ~1 min chunk/embed; PDF OCR is cached and only re-runs when the PDF hash changes; re-runs without site changes do 3 sitemap requests ≈ 30 s and embed 0 chunks). Proposal: nightly at 03:00 Asia/Dubai via launchd/cron running `cd ~/DrScent_AI && make ingest >> /tmp/ingest-nightly.log 2>&1`, plus a weekly PDF check; alert only if `failed` grows or the run exits non-zero. Awaiting owner approval before a scheduler is installed.
 7. **PDF OCR quality:** 75 of 80 pages are OCR (fast traineddata). A slower/high-accuracy tesseract pass or a text-native catalogue export would improve spec fidelity (dimensions/weights especially).
 
 ---

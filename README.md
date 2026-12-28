@@ -131,6 +131,24 @@ make llm-smoke
 - Logs redact authorization headers, api keys, phone numbers, emails; error responses
   never include stack traces.
 
+## Knowledge layer (Phase 16)
+
+RAG over dr-scent.com + the catalog PDF into a per-tenant Qdrant collection; the agent calls
+`knowledge_search` (hybrid dense + BM25, top-5, score floor) and cites chunk ids in the decision
+journal. See `docs/PHASE16-REPORT.md`.
+
+```bash
+make ingest        # crawl (resumable, robots 10s) + PDF OCR (cached) + chunk + embed + report
+make ingest-crawl  # website step only
+make verify-phase16 # 20-question EN+AR proof against the live API
+```
+
+Ingestion is manual today and idempotent (re-run with no site change: 3 sitemap requests,
+embedded=0). Proposed schedule once approved: nightly 03:00 Asia/Dubai
+(`cd ~/DrScent_AI && make ingest >> /tmp/ingest-nightly.log 2>&1`), alerting only when the run
+fails or `failed` grows. The catalog PDF lives at `data/catalog/drscent-catalog.pdf` (gitignored;
+the agent answers machine specs from the PDF, price/stock from Medusa).
+
 ## Documentation
 
 - `docs/architecture/ARCHITECTURE.md` - flow, modules, trust boundaries
