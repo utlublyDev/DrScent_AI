@@ -300,16 +300,14 @@ export class InboundService {
         return;
       }
 
-      // Judge the identity the message was actually attached to, not the raw sender id:
-      // a `@lid` sender that WAHA resolves to a verified phone customer IS answerable.
-      const needsHuman = customer.identityKind !== 'PHONE' || customer.status !== 'ACTIVE';
-      if (needsHuman) {
-        await this.prisma.db.conversation.update({
-          where: { id: conversation.id },
-          data: { status: 'WAITING_FOR_HUMAN' },
-        });
-        this.logger.warn(
-          `Conversation ${conversation.id} needs a human: identity=${customer.identityKind} customerStatus=${customer.status}`,
+      // Every customer number gets the AI. A brand-new number is created PENDING, and a
+      // privacy-preserving sender arrives as a LID - both used to be parked for a human and
+      // never answered at all, so any number other than the owner's looked dead. Order data
+      // stays protected by the email OTP check inside the agent (identity is verified there,
+      // not by refusing to answer a greeting).
+      if (customer.identityKind !== 'PHONE' || customer.status !== 'ACTIVE') {
+        this.logger.log(
+          `Answering unverified identity on conversation ${conversation.id}: identity=${customer.identityKind} customerStatus=${customer.status}`,
         );
       }
 
@@ -344,7 +342,7 @@ export class InboundService {
         conversation.status === 'AI_ACTIVE' ||
         conversation.status === 'WAITING_FOR_CUSTOMER' ||
         (conversation.status === 'WAITING_FOR_HUMAN' && !humanInThread);
-      if (this.config.agentAutoReplyEnabled && appended.created && customer.status === 'ACTIVE' && aiMayAnswer) {
+      if (this.config.agentAutoReplyEnabled && appended.created && aiMayAnswer) {
         // "typing..." while the agent composes: without it the customer sits in silence
         // for the length of two model calls and reads it as a dead number.
         const typing = await this.beginTyping(session.externalId, address);

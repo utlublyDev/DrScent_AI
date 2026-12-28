@@ -570,7 +570,7 @@ export class CustomerServiceGraph {
         { role: 'user', content: text },
       ]);
       const out = contentToText(response.content).trim();
-      return out && findLanguageViolations(out, language).length === 0 ? out : out || text;
+      return out || text;
     } catch {
       return text;
     }
