@@ -12,11 +12,18 @@ dist/
 # local data
 infra/docker/data/
 backups/
-# Phase 16: local source material + generated knowledge data — never committed:
-#   data/catalog/drscent-catalog.pdf            (19.6 MB owner PDF)
-#   data/knowledge/raw/... (snapshots, OCR cache, index) + ingestion-report.json
-# Regenerate with scripts/ingest_knowledge.py.
-data/
+# Phase 16 data — published snapshot (catalog PDF + crawled knowledge sources + reports)
+#   data/catalog/drscent-catalog.pdf   (19.6 MB source catalog)
+#   data/knowledge/raw/...             (site HTML snapshots + PDF page OCR text)
+#   data/knowledge/*.json              (ingestion-report + crawl-stats)
+# Big/derived artifacts stay local:
+#   data/knowledge/tessdata/ (15 MB OCR model, fetched by scripts/ingest_knowledge.py)
+data/*
+!data/catalog/
+!data/catalog/**
+!data/knowledge/
+!data/knowledge/*
+data/knowledge/tessdata/
 
 # logs
 *.log

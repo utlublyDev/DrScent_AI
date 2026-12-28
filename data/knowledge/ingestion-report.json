@@ -1,0 +1,1165 @@
+{
+  "generated_at": "2026-12-28T08:51:33Z",
+  "tenant": {
+    "slug": "dr-scent-dev",
+    "id": "a4618197-4e7a-4ce0-b8b3-d7aeff42a0fb"
+  },
+  "collection": "drscent_knowledge_a4618197_4e7a_4ce0_b8b3_d7aeff42a0fb",
+  "embedding": {
+    "base_url": "http://127.0.0.1:11434/v1",
+    "model": "embeddinggemma-2:740m",
+    "dim": 768
+  },
+  "crawl": {
+    "total": 436,
+    "skipped_unchanged": 433,
+    "fetched": 0,
+    "changed": 0,
+    "failed": 3,
+    "limit": null,
+    "indexed": 436
+  },
+  "sources": {
+    "website": {
+      "pages": 431,
+      "by_locale": {
+        "en": 216,
+        "ar": 215
+      },
+      "by_kind": {
+        "category": 28,
+        "page": 53,
+        "policy": 8,
+        "product": 342
+      }
+    },
+    "catalog_pdf": {
+      "file": "data/catalog/drscent-catalog.pdf",
+      "pages_total": 80,
+      "text_layer_pages": 5,
+      "ocr_pages": 75,
+      "ocr_engine": "tesseract ara+eng (fast traineddata)",
+      "chunks_pages": 74
+    }
+  },
+  "chunks": {
+    "total": 639,
+    "embedded": 0,
+    "unchanged": 639,
+    "deleted": 0,
+    "by_source": {
+      "website": 565,
+      "catalog_pdf": 74
+    },
+    "by_locale": {
+      "en": 263,
+      "ar": 376
+    },
+    "tokens": {
+      "min": 16,
+      "max": 550,
+      "avg": 262.0
+    },
+    "total_after": 639
+  },
+  "products": {
+    "medusa_products": 69,
+    "site_matched": 104,
+    "site_not_in_medusa": [
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/آلة-تعطير-الزيوت-العطرية-برائحة-زن-ديف/",
+        "locale": "ar",
+        "title": "جهاز تعطير ـ زين"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/آلة-تعطير-ناشر-العطور-eco-المعطر/",
+        "locale": "ar",
+        "title": "إيكو – جهاز تعطير"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/أجهزة-تعطير-السيارة/جهاز-تعطير-السيارة-كار-سينت-فريش-درايف/",
+        "locale": "ar",
+        "title": "فريش درايف – جهاز تعطير السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/جهاز-التعطير-كلاسيك/",
+        "locale": "ar",
+        "title": "كلاسيك – جهاز تعطير"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/جهاز-اليقنت-للتعطير/",
+        "locale": "ar",
+        "title": "إيليقنت – جهاز تعطير"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/جهاز-ستاندالون-ميني/",
+        "locale": "ar",
+        "title": "ستاندلون ميني – جهاز تعطير"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/دي-آر-ميني/",
+        "locale": "ar",
+        "title": "دي آر ميني – جهاز تعطير"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/ستاندالون/",
+        "locale": "ar",
+        "title": "ستاندلون – جهاز تعطير"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/موزع-العطور/موزع-العطور-فولاتاليا-led/",
+        "locale": "ar",
+        "title": "فولتاليا – موزع عطر أتوماتيكي LED"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/أجهزة-التعطير/موزع-العطور/موزع-العطور-فولتاليا-lcd/",
+        "locale": "ar",
+        "title": "فولتاليا – موزع معطر جو أوتوماتيكي LCD"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الأعواد-الموزعة-للعطر/الأعواد-الموزعة-للعطر-الصنوبر/",
+        "locale": "ar",
+        "title": "باين"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الأعواد-الموزعة-للعطر/وايت-تي/",
+        "locale": "ar",
+        "title": "الشاي الأبيض"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الإكسسوارات/بوليمر-معطر-سيكولار-وودز/",
+        "locale": "ar",
+        "title": "بوليمر معطر – خشب علماني"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الإكسسوارات/بوليمر-معطر-فلورا/",
+        "locale": "ar",
+        "title": "بوليمر معطر – فلورا"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الإكسسوارات/قمامة-السيارة/",
+        "locale": "ar",
+        "title": "سلة مهملات السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الإكسسوارات/مريول-الطبخ/",
+        "locale": "ar",
+        "title": "مريلة مطبخ"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/أنجل/",
+        "locale": "ar",
+        "title": "زيت أنجل أروما"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/بلاك-أوركيد/",
+        "locale": "ar",
+        "title": "بلاك اوركيد"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/جو-تيم/",
+        "locale": "ar",
+        "title": "زيت عطري «Jet’aime» – زيت عالي الجودة للموزعات العطرية"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/د-لويس/",
+        "locale": "ar",
+        "title": "دكتور لويس"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/رويالتي/",
+        "locale": "ar",
+        "title": "زيت «رويالتي أروما» – زيت عطري فاخر للموزع"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-ديلايت-العطري-زيت-ناشر-عطري-ممتاز/",
+        "locale": "ar",
+        "title": "زيت «ديلايت أروما» – زيت عطري فاخر للموزع"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-آر-24/",
+        "locale": "ar",
+        "title": "DR-24"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-أمازونيا-وود/",
+        "locale": "ar",
+        "title": "أمازونيا وود"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-إنجوي/",
+        "locale": "ar",
+        "title": "إنچوي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-إيفينت/",
+        "locale": "ar",
+        "title": "زيت عطري للحدث – عطر فاخر لموزع العطور"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-باشن/",
+        "locale": "ar",
+        "title": "باشن"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-براون-شوجار/",
+        "locale": "ar",
+        "title": "براون شوقر"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-بيوتي/",
+        "locale": "ar",
+        "title": "بيوتي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-جولد/",
+        "locale": "ar",
+        "title": "جولد"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-دبي/",
+        "locale": "ar",
+        "title": "دبي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-سينس/",
+        "locale": "ar",
+        "title": "زيت «سينس أروما» – زيت للناشر ذو تأثير طويل الأمد"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/زيت-عطري-دي-إس-فور-يو/",
+        "locale": "ar",
+        "title": "زيت عطري «For You» – زيت عالي الجودة للموزعات العطرية"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/ستوري/",
+        "locale": "ar",
+        "title": "ستوري"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/فابيولس/",
+        "locale": "ar",
+        "title": "فابيولوس"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/لاكشوري/",
+        "locale": "ar",
+        "title": "لاكشوري"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/ليذر-دي-إس-زيت-عطري/",
+        "locale": "ar",
+        "title": "زيت عطري برائحة الجلد – زيت عالي الجودة للموزعات العطرية"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/ماجيك-2/",
+        "locale": "ar",
+        "title": "زيت «ماجيك أروما» – عطر فاخر يدوم طويلاً"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/ماونتين-ميست/",
+        "locale": "ar",
+        "title": "ماونتن ميست"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/مون-2/",
+        "locale": "ar",
+        "title": "زيت «مون أروما» – زيت عطري فاخر للموزع"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/اختيار-د-سنت/هارموني-دي-إس-زيت-عطري/",
+        "locale": "ar",
+        "title": "هارموني"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/المأكولات-والمشروبات/زيت-الزنجبيل-العطري-برائحة-الزنجبيل-ز/",
+        "locale": "ar",
+        "title": "زيت عطري برائحة كعك الزنجبيل – زيت عطري فاخر للموزع"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/المأكولات-والمشروبات/زيت-عطري-دي-إس-تركيش-كوفي/",
+        "locale": "ar",
+        "title": "تركش كوفي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/المأكولات-والمشروبات/مانهاتن-كوفي/",
+        "locale": "ar",
+        "title": "مانهاتن كوفي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/المجموعة-الفاخرة/زيت-عطري-دي-إس-بلاك-تايجر/",
+        "locale": "ar",
+        "title": "تايجر"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/المجموعة-الفاخرة/زيت-عطري-مميز-بريميير-راوج-vip/",
+        "locale": "ar",
+        "title": "روج"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/المجموعة-الفاخرة/سبيس-تايم/",
+        "locale": "ar",
+        "title": "سبيس تايم"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/زهري/زيت-عطري-دي-إس-فلورا/",
+        "locale": "ar",
+        "title": "فلورا"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/زهري/زيت-عطري-دي-إس-هوم/",
+        "locale": "ar",
+        "title": "هوم"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/زهري/ياسمين/",
+        "locale": "ar",
+        "title": "ياسمين"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/شرقي/الزيت-العطري-دي-إس-آدريس/",
+        "locale": "ar",
+        "title": "أدريس"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/شرقي/بخور-المدينة/",
+        "locale": "ar",
+        "title": "بخور المدينة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/شرقي/زيت-عطري-دي-إس-العود-الفارسي/",
+        "locale": "ar",
+        "title": "بيرشيان عود"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/شرقي/زيت-عطري-دي-إس-رويال-بالاس/",
+        "locale": "ar",
+        "title": "رويال بالاس"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/شرقي/زيت-عطري-دي-إس-ريد-توباكو/",
+        "locale": "ar",
+        "title": "ريد توباكو"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/شرقي/وايت-مسك/",
+        "locale": "ar",
+        "title": "المسك الأبيض"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/فاكهي/زيت-عطري-دي-إس-سوسفيرا/",
+        "locale": "ar",
+        "title": "سوسفيرا"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/فاكهي/زيت-عطري-دي-إس-كريستال/",
+        "locale": "ar",
+        "title": "كريستال"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/oudy/",
+        "locale": "ar",
+        "title": "عودي – زيت عطري ١٠ مل لجهاز تعطير السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/أدرس/",
+        "locale": "ar",
+        "title": "زيت عطري «Address» سعة 10 مل – زيت مخصص لموزع العطور المحمول في السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/إليكسير/",
+        "locale": "ar",
+        "title": "زيت عطري إيليكسير 10 مل – زيت محمول لفواحة السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/إيفينت/",
+        "locale": "ar",
+        "title": "إيفنت"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/براون-شكر/",
+        "locale": "ar",
+        "title": "براون شوقر"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/زيت-عطري-طوكيو-دريفت-سعة-10-مل-زيت-لموزع-ا/",
+        "locale": "ar",
+        "title": "DR 24 زيت عطري 10 مل – زيت لموزع العطور في السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/زيت-عطري-طوكيو/",
+        "locale": "ar",
+        "title": "زيت عطري «طوكيو دريفت» 10 مل – زيت لموزع العطور في السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/زيت-عطري-محمول-من-موسك-10-مل-زيت-لموزع-الع/",
+        "locale": "ar",
+        "title": "زيت عطري محمول من موسك 10 مل – زيت لموزع العطور في السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/سنس/",
+        "locale": "ar",
+        "title": "سنس"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/لكشري/",
+        "locale": "ar",
+        "title": "لاكشوري"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/معطر-السيارة/ماجيك/",
+        "locale": "ar",
+        "title": "زيت «ماجيك أروما» 10 مل – زيت مخصص لموزع العطور المحمول في السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/أكوا-تاتش/",
+        "locale": "ar",
+        "title": "أكوا تاتش"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/اكوا-عود/",
+        "locale": "ar",
+        "title": "أكوا عود"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/جرين-تي-دي-إس-زيت-عطري/",
+        "locale": "ar",
+        "title": "جرين تي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/جينجر-بلوسوم/",
+        "locale": "ar",
+        "title": "جينجر بلوسم"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/زيت-عطري-جينجر-ليمون-جراس/",
+        "locale": "ar",
+        "title": "جنجر ليمون جراس"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/زيت-عطري-دي-إس-سيترس-أواوسيس/",
+        "locale": "ar",
+        "title": "زيت عطري «واحة الحمضيات»"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/سباركل/",
+        "locale": "ar",
+        "title": "SPARKLE"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/لافاندر-دي-إس-زيت-عطري/",
+        "locale": "ar",
+        "title": "لافندر"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/ليمون-جراس/",
+        "locale": "ar",
+        "title": "ليمون جراس"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الزيوت-العطرية/منعش/مندرين/",
+        "locale": "ar",
+        "title": "الماندرين"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الشموع-العطرية/بلاك-روز/",
+        "locale": "ar",
+        "title": "بلاك روز"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الشموع-العطرية/شمع-عطري-جوز-الهند/",
+        "locale": "ar",
+        "title": "كوكونت سيكرت"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الشموع-العطرية/شوكلت-كريم/",
+        "locale": "ar",
+        "title": "كريم الشوكولاتة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/الشموع-العطرية/عودي/",
+        "locale": "ar",
+        "title": "أودي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/reed-diffusers/الأعواد-الموزعة-للعطر-باين/",
+        "locale": "ar",
+        "title": "سويت آمبر"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/reed-diffusers/الأعواد-الموزعة-للعطر-مودي/",
+        "locale": "ar",
+        "title": "مودي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/sprays/بخاخ-معطر-الجو-ايفينت-دي-إس/",
+        "locale": "ar",
+        "title": "الحدث"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/sprays/بخاخ-معطر-الجو-بيوتي-دي-إس/",
+        "locale": "ar",
+        "title": "بيوتي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/sprays/بخاخ-معطر-الجو-لافاندر-دي-إس/",
+        "locale": "ar",
+        "title": "لافندر"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/sprays/معطر-الأقمشة-دي-إس-باشن/",
+        "locale": "ar",
+        "title": "باشن"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/sprays/معطر-الأقمشة-دي-إس-لاكجري/",
+        "locale": "ar",
+        "title": "لكجري"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/sprays/مون/",
+        "locale": "ar",
+        "title": "القمر"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/sprays/هارموني/",
+        "locale": "ar",
+        "title": "الانسجام"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/أجهزة-التعطير-2/جهاز-التعطير-إيكو-توليب/",
+        "locale": "ar",
+        "title": "إيكو توليب – جهاز تعطير"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/أجهزة-التعطير-2/جهاز-التعطير-بالتبخير-دي-آر/",
+        "locale": "ar",
+        "title": "دي آر – جهاز تعطير"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/أجهزة-التعطير-2/جهاز-بلاغ-ان/",
+        "locale": "ar",
+        "title": "جهاز تعطير يوصل مباشرة بمقبس الكهرباء"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/أجهزة-التعطير-2/جهاز-تعطير-ناشر-الزيت-العطري-ped-بتقنية-led-ped/",
+        "locale": "ar",
+        "title": "بي إي دي – جهاز تعطير"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/أجهزة-التعطير-2/جهاز-لفت/",
+        "locale": "ar",
+        "title": "ناشر عطري مثبت على الحائط – نظام تعطير المصاعد"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/أجهزة-التعطير-2/جهاز-ناشر-الروائح-العطرية-المنزلي-ممل/",
+        "locale": "ar",
+        "title": "Home Scent Diffuser Machine"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/أجهزة-التعطير-2/ديجيتال-كار-سنت/",
+        "locale": "ar",
+        "title": "جهاز رقمي محمول لنشر الروائح في السيارة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/الزيوت-العطرية-2/زيت-عطري-دي-إس-باتشولي/",
+        "locale": "ar",
+        "title": "باتشولي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/الزيوت-العطرية-2/زيت-عطري-دي-إس-جنتل/",
+        "locale": "ar",
+        "title": "جينتل"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/الزيوت-العطرية-2/زيت-عطري-دي-إس-عنبر/",
+        "locale": "ar",
+        "title": "عنبر"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/المنتجات-الأكثر-مبيعاً/الزيوت-العطرية-2/زيت-عطري-دي-إس-عودي/",
+        "locale": "ar",
+        "title": "زيت أودي أروما – زيت عطر خشب العود الفاخر لموزع العطور"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/بخاخ-معطر-الجو-البابايا-دي-إس/",
+        "locale": "ar",
+        "title": "بابايا"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/بخاخ-معطر-الجو-جولد-دي-إس/",
+        "locale": "ar",
+        "title": "جولد"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/بخاخ-معطر-الجو-عودي-دي-إس/",
+        "locale": "ar",
+        "title": "أودي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/بخاخ-معطر-الجو-فلورا-دي-إس/",
+        "locale": "ar",
+        "title": "فلورا"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/بخاخ-معطر-الجو-فور-يو-دي-إس/",
+        "locale": "ar",
+        "title": "فور يو"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/بخاخ-معطر-الجو-كريستالايز-دي-إس/",
+        "locale": "ar",
+        "title": "كريستال"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/بخاخ-معطر-الجو-ليمون-دي-إس/",
+        "locale": "ar",
+        "title": "ليمون"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/بخاخ-معطر-الجو-ياسمين-دي-إس/",
+        "locale": "ar",
+        "title": "ياسمين"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/بخاخ-نيو-بريميوم-أدريس-300-مل/",
+        "locale": "ar",
+        "title": "بخاخ «نيو بريميوم أدريس» 300 مل"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/توليب/",
+        "locale": "ar",
+        "title": "توليب"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/بخاخ-معطر-الجو/سنس-2/",
+        "locale": "ar",
+        "title": "SENSE"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/زيت-عطري-مرطب/زيت-ترطيب-الماندرين/",
+        "locale": "ar",
+        "title": "زيت ترطيب الماندرين"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/عروض/باقة-العطور-الفاخرة-بمناسبة-العيد-الو/",
+        "locale": "ar",
+        "title": "باقة العطور الفاخرة بمناسبة العيد الوطني"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/عروض/عرض-رذاذ-الأقمشة-اشترِ-4-منتجات-واحصل-ع/",
+        "locale": "ar",
+        "title": "عرض رذاذ الأقمشة – اشترِ 4 منتجات واحصل على 1 مجانًا"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/عروض/عرض-مستقل/",
+        "locale": "ar",
+        "title": "عرض مستقل"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/عروض/مجموعة-هدايا-العطور-بمناسبة-العيد-الو/",
+        "locale": "ar",
+        "title": "مجموعة هدايا العطور بمناسبة العيد الوطني"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/مزيل-الروائح/سبراي-مزيل-روائح-الحيوانات-الأليفة/",
+        "locale": "ar",
+        "title": "مزيل رائحة الحيوانات الأليفة"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/مزيل-الروائح/معطر-الأقمشة-دي-إس-مزيل-روائح-التدخين/",
+        "locale": "ar",
+        "title": "مُزيل رائحة الدخان"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/مزيل-الروائح/معطر-الجو-دي-إس-للتخلص-من-روائح-الطهي/",
+        "locale": "ar",
+        "title": "مزيل روائح الطهي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/مزيل-الروائح/معطر-الجو-مزيل-روائح-المرحاض/",
+        "locale": "ar",
+        "title": "مزيل روائح الحمام"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/معطرات-الأقمشة/سبراي-معطر-الأقمشة-دي-إس-أوركيد/",
+        "locale": "ar",
+        "title": "أوركيد"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/معطرات-الأقمشة/معطر-الأقمشة-دي-إس-جولد/",
+        "locale": "ar",
+        "title": "جولد"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/معطرات-الأقمشة/معطر-الأقمشة-دي-إس-سينس/",
+        "locale": "ar",
+        "title": "سنس"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/معطرات-الأقمشة/معطر-الأقمشة-دي-إس-عنبر/",
+        "locale": "ar",
+        "title": "عنبر"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/معطرات-الأقمشة/معطر-الأقمشة-دي-إس-عودي/",
+        "locale": "ar",
+        "title": "عودي"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/معطرات-الأقمشة/معطر-الأقمشة-دي-إس-ماجيك/",
+        "locale": "ar",
+        "title": "ماجيك"
+      },
+      {
+        "url": "https://dr-scent.com/ar/shop/معطرات/معطرات-الأقمشة/معطر-الأقمشة-دي-إس-مون/",
+        "locale": "ar",
+        "title": "القمر"
+      },
+      {
+        "url": "https://dr-scent.com/shop/accessories/car-trash/",
+        "locale": "en",
+        "title": "Car Trash"
+      },
+      {
+        "url": "https://dr-scent.com/shop/accessories/kitchen-apron/",
+        "locale": "en",
+        "title": "Kitchen Apron"
+      },
+      {
+        "url": "https://dr-scent.com/shop/accessories/scented-polymer-flora/",
+        "locale": "en",
+        "title": "Scented Polymer – Flora"
+      },
+      {
+        "url": "https://dr-scent.com/shop/accessories/scented-polymer-secular-woods/",
+        "locale": "en",
+        "title": "Scented Polymer – Secular Woods"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aerosol/aerosol-spray-ds-crystal/",
+        "locale": "en",
+        "title": "CRYSTAL"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aerosol/aerosol-spray-ds-flora/",
+        "locale": "en",
+        "title": "FLORA"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aerosol/aerosol-spray-ds-for-you/",
+        "locale": "en",
+        "title": "FOR YOU"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aerosol/aerosol-spray-ds-gold/",
+        "locale": "en",
+        "title": "GOLD"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aerosol/aerosol-spray-ds-jasmin/",
+        "locale": "en",
+        "title": "JASMINE"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aerosol/aerosol-spray-ds-lemon/",
+        "locale": "en",
+        "title": "LEMON"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aerosol/aerosol-spray-ds-oudi/",
+        "locale": "en",
+        "title": "OUDI"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aerosol/aerosol-spray-ds-papaya/",
+        "locale": "en",
+        "title": "PAPAYA"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aerosol/aerosol-spray-ds-sense/",
+        "locale": "en",
+        "title": "SENSE"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/amazonia-wood/",
+        "locale": "en",
+        "title": "AMAZONIA WOOD"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/aroma-oil-ds-event/",
+        "locale": "en",
+        "title": "Event Aroma Oil – Luxury Fragrance for Diffuser"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/aroma-oil-ds-luxury/",
+        "locale": "en",
+        "title": "Luxury Aroma Oil – Premium Diffuser Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/aroma-oil-ds-magic/",
+        "locale": "en",
+        "title": "Magic Aroma Oil – Premium Long-Lasting Fragrance"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/beauty/",
+        "locale": "en",
+        "title": "BEAUTY"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/brown-sugar/",
+        "locale": "en",
+        "title": "BROWN SUGAR"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/dr-24/",
+        "locale": "en",
+        "title": "DR-24"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/dr-louis/",
+        "locale": "en",
+        "title": "Dr. Louis"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/dubai/",
+        "locale": "en",
+        "title": "DUBAI"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/enjoy/",
+        "locale": "en",
+        "title": "ENJOY"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/fabulous/",
+        "locale": "en",
+        "title": "FABULOUS"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/for-you/",
+        "locale": "en",
+        "title": "For You Aroma Oil – Premium Diffuser Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/gold/",
+        "locale": "en",
+        "title": "GOLD"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/je-taime/",
+        "locale": "en",
+        "title": "Jet’aime Aroma Oil – Premium Diffuser Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/moon/",
+        "locale": "en",
+        "title": "Moon Aroma Oil – Premium Diffuser Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/mountain-mist/",
+        "locale": "en",
+        "title": "MOUNTAIN MIST"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/passion/",
+        "locale": "en",
+        "title": "PASSION"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/dr-scents-choice/story/",
+        "locale": "en",
+        "title": "STORY"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fb/manhattan-coffee/",
+        "locale": "en",
+        "title": "MANHATTAN COFFEE"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fb/turkish-coffee/",
+        "locale": "en",
+        "title": "TURKISH COFFEE"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/floral/flora/",
+        "locale": "en",
+        "title": "FLORA"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/floral/home/",
+        "locale": "en",
+        "title": "HOME"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/floral/jasmine/",
+        "locale": "en",
+        "title": "JASMINE"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fresh/aqua-oud/",
+        "locale": "en",
+        "title": "Aqua Oud"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fresh/aqua-touch/",
+        "locale": "en",
+        "title": "Aqua Touch"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fresh/citrus-oasis/",
+        "locale": "en",
+        "title": "Citrus Oasis Aroma Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fresh/ginger-blossom/",
+        "locale": "en",
+        "title": "Ginger Blossom – Premium Aroma Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fresh/ginger-lemongrass/",
+        "locale": "en",
+        "title": "GINGER LEMONGRASS"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fresh/green-tea/",
+        "locale": "en",
+        "title": "GREEN TEA"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fresh/lavender/",
+        "locale": "en",
+        "title": "LAVENDER"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fresh/lemongrass/",
+        "locale": "en",
+        "title": "LEMONGRASS"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fresh/mandarin/",
+        "locale": "en",
+        "title": "Mandarin"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fruity/crystal/",
+        "locale": "en",
+        "title": "CRYSTAL"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/fruity/sosphera/",
+        "locale": "en",
+        "title": "SOSPHERA"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/oriental/address/",
+        "locale": "en",
+        "title": "Address Aroma Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/oriental/bakhoor-medina/",
+        "locale": "en",
+        "title": "Bakhoor Medina"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/oriental/persian-oud/",
+        "locale": "en",
+        "title": "PERSIAN OUD"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/oriental/red-tobacco/",
+        "locale": "en",
+        "title": "RED TOBACCO"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/oriental/royal-palace/",
+        "locale": "en",
+        "title": "ROYAL PALACE"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/oriental/white-musk/",
+        "locale": "en",
+        "title": "White Musk"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/premium-collection/rouge/",
+        "locale": "en",
+        "title": "ROUGE"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/premium-collection/space-time/",
+        "locale": "en",
+        "title": "Space Time"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/premium-collection/tiger/",
+        "locale": "en",
+        "title": "TIGER"
+      },
+      {
+        "url": "https://dr-scent.com/shop/aroma/winter-aroma-oil/",
+        "locale": "en",
+        "title": "Winter Aroma Oil 170 ML"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/aroma-oils/amber/",
+        "locale": "en",
+        "title": "AMBER"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/aroma-oils/aroma-oil-ds-leather/",
+        "locale": "en",
+        "title": "Leather Aroma Oil – Premium Diffuser Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/aroma-oils/aroma-oil-ds-oudy/",
+        "locale": "en",
+        "title": "Oudy Aroma Oil – Premium Agarwood Diffuser Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/aroma-oils/aroma-oil-ds-sense/",
+        "locale": "en",
+        "title": "Sense Aroma Oil – Long Lasting Diffuser Oil"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/aroma-oils/black-orchid/",
+        "locale": "en",
+        "title": "BLACK ORCHID"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/aroma-oils/gentle/",
+        "locale": "en",
+        "title": "GENTLE"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/aroma-oils/harmony/",
+        "locale": "en",
+        "title": "HARMONY AROMA OIL"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/aroma-oils/patchouli/",
+        "locale": "en",
+        "title": "PATCHOULI"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/best-seller-reed-diffusers/moody/",
+        "locale": "en",
+        "title": "MOODY"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/best-seller-reed-diffusers/sweet-amber/",
+        "locale": "en",
+        "title": "SWEET AMBER"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/best-seller-sprays/aerosol-spray-ds-beauty/",
+        "locale": "en",
+        "title": "BEAUTY"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/best-seller-sprays/aerosol-spray-ds-event/",
+        "locale": "en",
+        "title": "EVENT"
+      },
+      {
+        "url": "https://dr-scent.com/shop/best-selling-products/best-seller-sprays/aerosol-spray-ds-lavender-fresh-pcs/",
+        "locale": "en",
+        "title": "LAVENDER"
+      }
+    ],
+    "medusa_not_on_site": [
+      "automatic-plug-in-aroma-diffuser",
+      "phase-2-verification-product-2026-12-26t1237",
+      "shorts",
+      "standalone-big-diffuser-bundle-free-2-aroma-oils",
+      "t-shirt",
+      "wall-mounted-lift-diffuser-elevator-scent-system"
+    ],
+    "pdf_pages_matched_to_medusa": 1,
+    "pdf_pages_unmatched": [
+      2,
+      15,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      36,
+      40,
+      42,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      51,
+      52,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      60,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      80
+    ]
+  },
+  "conflicts": [
+    {
+      "field": "in_city_hours",
+      "policy_value": 48,
+      "copy_value": 24,
+      "source": "https://dr-scent.com/delivery-policy/",
+      "evidence": "in 24 hrs (Within city",
+      "resolution": "approved policy config wins (delivery > website copy)"
+    }
+  ]
+}
