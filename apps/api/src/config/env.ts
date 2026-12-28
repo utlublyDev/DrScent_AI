@@ -27,6 +27,27 @@ export const envSchema = z.object({
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
   QDRANT_URL: z.string().url().default('http://127.0.0.1:6335'),
 
+  /**
+   * Phase 16 - RAG knowledge layer (see docs/PHASE16-RAG-KNOWLEDGE-TASK.md).
+   * Defaults run entirely on the local stack: Qdrant on :6335 and the local Ollama
+   * embedding model (768-d). Every value is overridable; no key is required locally.
+   * EMBEDDING_BASE_URL is deliberately NOT derived from OLLAMA_BASE_URL: that one may point
+   * at the hosted chat endpoint, which serves no embedding model.
+   */
+  KNOWLEDGE_ENABLED: boolEnv(true),
+  EMBEDDING_PROVIDER: z.enum(['ollama', 'openai', 'gemini', 'custom']).default('ollama'),
+  EMBEDDING_BASE_URL: z.string().url().optional(),
+  EMBEDDING_MODEL: z.string().default('embeddinggemma-2:740m'),
+  EMBEDDING_API_KEY: z.string().optional(),
+  EMBEDDING_DIM: z.coerce.number().int().min(8).max(8192).default(768),
+  KNOWLEDGE_COLLECTION_PREFIX: z.string().min(1).default('drscent_knowledge_'),
+  /** Top-k chunks handed to the answer (Phase 16 brief: top-k 5). */
+  KNOWLEDGE_TOP_K: z.coerce.number().int().min(1).max(20).default(5),
+  /** Dense / keyword candidates fetched before fusion. */
+  KNOWLEDGE_CANDIDATES: z.coerce.number().int().min(5).max(100).default(20),
+  /** Dense similarity floor (cosine). Below this (and without a strong keyword hit) = no facts. */
+  KNOWLEDGE_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.7),
+
   /** Key required on /api/v1/tenants (platform administration). */
   ADMIN_API_KEY: z.string().min(16, 'ADMIN_API_KEY must be at least 16 chars'),
 

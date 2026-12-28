@@ -101,6 +101,35 @@ test('a first question is never escalated just because a previous turn existed',
   assert.equal(plan.escalateReason, undefined);
 });
 
+test('knowledge questions route to knowledge_search before any answer (Phase 16)', () => {
+  const warranty = planTurn(request('What is the warranty on your devices?'));
+  assert.equal(warranty.action, 'knowledge');
+  assert.equal(warranty.knowledgeQuery, 'What is the warranty on your devices?');
+  assert.equal(planTurn(request('كم مدة الضمان؟')).action, 'knowledge');
+  // Comparison that names products runs BOTH tools (catalogue + knowledge) and merges the facts.
+  const compare = planTurn(request('What is the difference between the mini fabric spray and the aerosol?'));
+  assert.ok(compare.knowledgeQuery);
+  assert.equal(compare.action, 'product');
+  assert.ok(planTurn(request('كيف أستخدم جهاز التعطير؟')).knowledgeQuery);
+});
+
+test('combined questions keep the product lookup and add a knowledge lookup', () => {
+  const plan = planTurn(request('How much is the Amber mini fabric spray and what are its scent notes?'));
+  assert.equal(plan.action, 'product');
+  assert.match(plan.searchQuery ?? '', /amber|fabric spray/);
+  assert.ok(plan.knowledgeQuery);
+  const ar = planTurn(request('بكم زيت العود وكم تدوم البطارية؟'));
+  assert.equal(ar.action, 'product');
+  assert.ok(ar.knowledgeQuery);
+});
+
+test('delivery timing stays a policy question, not a knowledge lookup', () => {
+  const plan = planTurn(request('How long does delivery take to Dubai?'));
+  assert.equal(plan.action, 'policy');
+  assert.equal(plan.policyTopic, 'delivery');
+  assert.equal(plan.knowledgeQuery, undefined);
+});
+
 test('Arabic nouns reach the English catalogue, plurals are singularised', () => {
   assert.match(productQuery('وش تنصحني بجهاز تعطير لغرفة الجلوس؟') ?? '', /diffuser/);
   const oudy = productQuery('عندكم بخاخ عودي؟') ?? '';

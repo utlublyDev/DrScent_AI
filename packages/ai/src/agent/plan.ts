@@ -26,6 +26,7 @@ export type PlanAction =
   | 'best_sellers'
   | 'offers'
   | 'policy'
+  | 'knowledge'
   | 'answer'
   | 'escalate';
 
@@ -38,6 +39,13 @@ export interface TurnPlan {
   reason: string;
   /** English catalogue words for a product lookup (the store titles are English). */
   searchQuery?: string;
+  /**
+   * Phase 16: a knowledge lookup runs for this turn (coverage/capacity/how-to/warranty/
+   * maintenance/ingredients/comparison). On a combined question (price/stock + specs) the
+   * action stays `product` and BOTH tools run; `knowledgeQuery` carries the question for
+   * `knowledge_search`.
+   */
+  knowledgeQuery?: string;
   policyTopic?: PolicyTopic;
   /** Market named in the message ("to Dubai", "الرياض") - scopes delivery/payment answers. */
   market?: string;
@@ -95,6 +103,13 @@ const QUERY_STOPWORDS = new Set([
   'tell', 'recommend', 'suggest', 'best', 'good', 'which', 'what', 'whats', 'that', 'this',
   'you', 'about', 'one', 'ones', 'it', 'its', 'at', 'by', 'from', 'more', 'most', 'very',
   'living', 'room', 'bedroom', 'house', 'home', 'office', 'car', 'small', 'big', 'large',
+  // Phase 16: spec/knowledge words never belong in a Medusa catalogue query.
+  'warranty', 'guarantee', 'coverage', 'cover', 'covers', 'covering', 'square', 'meter',
+  'meters', 'metre', 'metres', 'capacity', 'battery', 'noise', 'decibel', 'decibels',
+  'dimensions', 'dimension', 'weight', 'material', 'ingredients', 'notes', 'difference',
+  'compare', 'comparison', 'versus', 'vs', 'last', 'lasts', 'often', 'refill', 'refills',
+  'cleaning', 'maintenance', 'install', 'use', 'using', 'charge', 'charging', 'specs',
+  'specifications', 'long', 'many', 'does', 'much',
 ]);
 
 /** Singular forms; the Medusa `q` search is literal and "diffusers" matches nothing. */
@@ -204,6 +219,36 @@ const PRODUCT_HINT = [
   EN_PRODUCT_HINTS,
   /(عندكم|عندك|بكم|كم\s+سعر|سعر|تنصحني|تنصحيني|ايش\s+تنصح|وش\s+تنصح|افضل|أفضل|ابي|أبي|ابغى|أبغى|ابحث|أبحث|متوفر|موجود)/,
   AR_PRODUCT_HINTS,
+];
+
+/**
+ * Knowledge questions (Phase 16): product/spec/policy facts that are NOT in Medusa - they live
+ * in the approved policy config, the catalog PDF and the website copy. The patterns are
+ * specific on purpose: "how long does delivery take" stays a delivery POLICY question, while
+ * "how long does the battery last" is a knowledge lookup.
+ */
+const KNOWLEDGE_HINTS: RegExp[] = [
+  /\b(warranty|guarantee|guaranteed|after[-\s]?sales|spare\s*parts?)\b/,
+  /\b(coverage|cover(?:s|ing)?\s+(?:an?\s+)?(?:area|space|room|how\s+many|how\s+much|\d+)|square\s*met(?:er|re)s?|sqm|sq\.?\s*m\b|how\s+many\s+(?:square|sq\.?\s*m|met(?:er|re)s?))\b/,
+  /\b(capacity|sizes?|bottle\s+sizes?|how\s+many\s+(?:ml|millilit(?:er|re)s?|lit(?:er|re)s?))\b/,
+  /\b(how\s+(?:do|to)\s+(?:i\s+|you\s+)?(?:use|install|refill|fill|recharge|charge|clean|maintain|replace|set\s*up|change\s+the))\b/,
+  /\b(how\s+often\s+(?:do|should|to)\s+(?:i\s+)?(?:replace|refill|clean|change))\b/,
+  /\b(maintenance|cleaning|care\s+guide|filter|nozzle|atomizer|refillable|replacement\s+(?:filter|nozzle|bottle))\b/,
+  /\b(ingredients?|fragrance\s+notes?|scent\s+notes?|top\s+notes?|base\s+notes?|contains?|made\s+(?:of|from)|material)\b/,
+  /\b(dimensions?|weight|specs?|specifications?|noise\s*level|decibels?|db\b|battery\s+(?:life|last|capacity)|how\s+long\s+does\s+(?:it|the\s+(?:battery|charge|bottle|oil|refill|device))\s+last)\b/,
+  /\b(difference\s+between|compare|comparison|versus|vs\.?|better\s+than|which\s+(?:one\s+)?is\s+better)\b/,
+  /\b(what\s+does\s+it\s+(?:cover|fit)|how\s+long\s+(?:does|will)\s+(?:a|the)\s+(?:refill|bottle|oil)\s+last)\b/,
+];
+const KNOWLEDGE_HINTS_AR: RegExp[] = [
+  /(الضمان|ضمان|كفاله|كفالة)/,
+  /(التغطيه|التغطية|مساحه|المساحه|كم\s+متر|متر\s+مربع)/,
+  /(السعه|السعة|سعه|سعة|قاروره|قارورة|كم\s+مل|كم\s+لتر|احجام|أحجام|حجم|عيار|مقاسات|مقاس|موزع|موزعات)/,
+  /(طريقه\s+الاستخدام|طريقة\s+الاستخدام|كيف\s+(?:استخدم|اشغل|اركب|أركب|اعبي|أعبّي|اشحن|اغير|أغير|انظف|أنظف))/,
+  /(الصيانه|الصيانة|صيانه|صيانة|التنظيف|تنظيف|فلتر|رشاش|فوهه)/,
+  /(المكونات|مكونات|نوتات|خامه|الخامه|مصنوع\s+من)/,
+  /(مواصفات|الابعاد|ابعاد|الوزن|وزن\s+الجهاز|بطاريه|بطارية|كم\s+تدوم|كم\s+تشتغل|كم\s+ساعه\s+تشتغل|ضجيج|ديسيبل)/,
+  /(الفرق\s+بين|الفرق|مقارنه|مقارنة|افضل\s+من|أفضل\s+من|وش\s+الفرق|ايش\s+الفرق)/,
+  /(كم\s+مده\s+تعبئه|كل\s+كم\s+يوم\s+اعبي|كل\s+كم\s+مده\s+يتغير|متى\s+اغير|متى\s+أغير)/,
 ];
 
 const GREETING = /^(hi|hello|hey|good\s+(morning|afternoon|evening)|السلام\s+عليكم|مرحبا|هلا|اهلا|أهلا|صباح\s+الخير|مساء\s+الخير)\b/;
@@ -327,6 +372,30 @@ export function planTurn(request: AgentRequest): TurnPlan {
         ...(market ? { market } : {}),
       };
     }
+  }
+
+  // Knowledge (Phase 16): specs / usage / warranty / maintenance / ingredients / comparison.
+  // Checked before the product branch so "how long does the diffuser last" is not answered
+  // from the catalogue alone; when the message ALSO asks for a product (price / stock), both
+  // tools run and the facts are merged.
+  if (anyMatch(KNOWLEDGE_HINTS, text) || anyMatch(KNOWLEDGE_HINTS_AR, text)) {
+    const productQueryText = productQuery(request.message);
+    const alsoProduct = Boolean(productQueryText) && anyMatch(PRODUCT_HINT, text);
+    if (alsoProduct && productQueryText) {
+      return {
+        action: 'product',
+        intent: 'product_question',
+        reason: 'pattern:knowledge+product',
+        searchQuery: productQueryText,
+        knowledgeQuery: request.message,
+      };
+    }
+    return {
+      action: 'knowledge',
+      intent: 'general_question',
+      reason: 'pattern:knowledge',
+      knowledgeQuery: request.message,
+    };
   }
 
   if (anyMatch(PRODUCT_HINT, text)) {

@@ -78,6 +78,14 @@ export interface PolicyFact {
   freeOver?: { amount: number; formatted: string; currency: string } | null;
   /** Delivery window in business days (region metadata `delivery.eta_*` or the option type). */
   eta?: { minDays: number; maxDays: number } | null;
+  /** Approved in-city promise (Phase 16): hours + the cities it covers (owner policy). */
+  inCity?: string[] | null;
+  inCityEtaHours?: number | null;
+  /** Approved remote-area window in hours (owner policy). */
+  remoteEtaMinHours?: number | null;
+  remoteEtaMaxHours?: number | null;
+  /** Approved device warranty in months (region metadata `policy.warranty_months`). */
+  warrantyMonths?: number | null;
   /** Cash on delivery: the region's manual provider + the `delivery.cod` / `cod_fee` config. */
   cod?: { available: boolean; fee: { amount: number; formatted: string } | null } | null;
   /** Payment methods truly enabled on the region, in customer words ("Cash on delivery"). */
@@ -87,8 +95,10 @@ export interface PolicyFact {
 }
 
 export interface BusinessFacts {
-  kind: 'products' | 'orders' | 'policy';
+  kind: 'products' | 'orders' | 'policy' | 'knowledge';
   policy?: PolicyFact;
+  /** Phase 16: retrieved knowledge chunks (rides along with product facts on combined questions). */
+  knowledge?: KnowledgeSearchResult;
   currency: string;
   products?: ProductFact[];
   orders?: OrderFact[];
@@ -109,6 +119,57 @@ export interface ProductSearchResult {
   products: ProductFact[];
   /** The catalogue term the query was normalised to, when it differed from what was asked. */
   interpretedAs?: string;
+}
+
+/**
+ * One retrieved knowledge chunk (Phase 16) with its provenance. Produced by the API's
+ * knowledge module from the tenant's Qdrant collection; the graph only reasons over it.
+ */
+export interface KnowledgeCitation {
+  id: string;
+  /** 'website' | 'catalog_pdf' */
+  source: string;
+  kind?: string | null;
+  title?: string | null;
+  url?: string | null;
+  /** PDF page number when the chunk comes from the catalog. */
+  page?: number | null;
+  printedPage?: number | null;
+  locale: string;
+  /** Fused hybrid score (0..1): dense vector + BM25 keyword, reciprocal-rank fusion. */
+  score: number;
+  vectorScore?: number | null;
+  keywordScore?: number | null;
+  productHandle?: string | null;
+  text: string;
+}
+
+/** A conflict between retrieved copy and the approved policy config (higher source wins). */
+export interface KnowledgeConflict {
+  field: string;
+  policy: string;
+  copy: string;
+  chunkId?: string | null;
+  source?: string | null;
+}
+
+export interface KnowledgeSearchResult {
+  query: string;
+  locale: string;
+  /** Locale the accepted chunks actually carry (ar first; en on fallback). */
+  localeUsed: string;
+  fallbackToEnglish: boolean;
+  topK: number;
+  threshold: number;
+  chunks: KnowledgeCitation[];
+  /** Below threshold / nothing relevant: no facts, the agent must ask - never invent. */
+  empty: boolean;
+  conflicts?: KnowledgeConflict[];
+}
+
+/** Retrieval tool the graph may call for product/spec/policy knowledge (Phase 16). */
+export interface KnowledgeTools {
+  knowledgeSearch(input: { query: string; locale: string; tenantId: string; productHandle?: string | null }): Promise<KnowledgeSearchResult>;
 }
 
 export interface CommerceTools {

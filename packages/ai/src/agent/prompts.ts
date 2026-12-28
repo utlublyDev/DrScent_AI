@@ -153,10 +153,16 @@ export function buildAnswerPromptWithFacts(
 
  if (facts.kind === 'products') {
  if (facts.empty ||!facts.products?.length) {
- lines.push('(no matching product found)');
- lines.push(
-   'Nothing matched the request. Say you could not find that item and ask ONE short question (name or size). Do not offer to pass them to a colleague, and do NOT mention a similar-looking product as if it were what they asked for.',
- );
+   if (facts.knowledge?.chunks?.length) {
+     // Combined question where the live catalogue did not match but the knowledge did:
+     // do NOT tell the model to say the product does not exist.
+     lines.push('(no live product match for the catalogue words - answer from the verified knowledge below; do not claim the item does not exist)');
+   } else {
+     lines.push('(no matching product found)');
+     lines.push(
+       'Nothing matched the request. Say you could not find that item and ask ONE short question (name or size). Do not offer to pass them to a colleague, and do NOT mention a similar-looking product as if it were what they asked for.',
+     );
+   }
  } else {
  for (const p of facts.products) {
  lines.push(
@@ -181,7 +187,10 @@ export function buildAnswerPromptWithFacts(
  }
  }
  } else {
- if (facts.empty ||!facts.orders?.length) {
+ if (facts.kind === 'knowledge') {
+   // Knowledge-only facts: the knowledge block below is the verified data for this turn.
+   lines.push('(no product or order lookup ran - the answer comes from the verified knowledge below)');
+ } else if (facts.empty ||!facts.orders?.length) {
  lines.push('(no order found for this customer)');
  lines.push(
    'No order is registered to this customer. Say you could not find an order under their number and ask for it. Never invent an order status or a tracking number.',
@@ -200,7 +209,62 @@ export function buildAnswerPromptWithFacts(
  }
  }
 
- lines.push(
+  // Phase 16: retrieved knowledge chunks (catalog PDF + dr-scent.com), cited internally only.
+  if (facts.knowledge) {
+    const k = facts.knowledge;
+    lines.push('', 'VERIFIED PRODUCT/SERVICE KNOWLEDGE (retrieved from approved Dr. Scent sources - catalog PDF and dr-scent.com; this is the ONLY product/spec/policy information you may use):');
+    if (k.empty || k.chunks.length === 0) {
+      lines.push('(no matching product knowledge found)');
+      lines.push(
+        `Nothing relevant was found in our product knowledge. Do NOT invent a specification, coverage, capacity, warranty or ingredient. Tell the customer plainly in ${languageLabel} that you do not have that detail confirmed, ask ONE short clarifying question (which product or model), and offer a colleague if they want it confirmed.`,
+      );
+    } else {
+      for (const c of k.chunks) {
+        const where =
+          c.source === 'catalog_pdf'
+            ? `catalog PDF page ${c.printedPage ?? c.page ?? '?'}`
+            : c.url ?? 'dr-scent.com';
+        lines.push(`- [${c.id.slice(0, 8)}] ${c.title ? `${c.title} — ` : ''}${where} (${c.locale}): ${c.text}`);
+      }
+      lines.push(
+        `Use ONLY these knowledge facts together with the verified business data above. Write everything in ${languageLabel}; translate English titles and terms, never paste URLs. Do not mention chunks, scores, citations or sources. If the question asks for a detail that is NOT in these facts (for example a price, a warranty or a spec that is missing), say plainly you do not have that detail confirmed and ask ONE short clarifying question - never guess or invent a specification.`,
+      );
+      lines.push(
+        'Numbers and units are copied EXACTLY as written in the facts: area is m2 (square metres), volume is m3 (cubic metres), bottle capacity is ml - never swap m2 and m3, never merge two numbers into a range, never convert or compute. If a line is garbled, quote only the figure you can read and name the model it belongs to.',
+      );
+      if (k.fallbackToEnglish) {
+        lines.push(
+          `NOTE: the customer's language was matched to the English product sources; translate those facts into ${languageLabel} in the reply.`,
+        );
+      }
+      if (k.conflicts?.length) {
+        for (const cf of k.conflicts) {
+          lines.push(
+            `IMPORTANT CONFLICT: some website copy says "${cf.copy}" but the approved policy says "${cf.policy}" (${cf.field}). The approved policy is the higher source - quote the approved value only.`,
+          );
+        }
+      }
+    }
+  }
+
+  // Phase 16: approved policy config rides along on knowledge answers (delivery / warranty / COD).
+  if (facts.policy && (facts.kind === 'knowledge' || facts.knowledge?.chunks?.length)) {
+    const p = facts.policy;
+    const bits: string[] = [];
+    if (p.freeOver) bits.push(`free delivery over ${p.freeOver.formatted}`);
+    if (p.inCityEtaHours != null) bits.push(`in-city (${(p.inCity ?? []).join(', ') || 'city'}) within ${p.inCityEtaHours} hours`);
+    if (p.remoteEtaMinHours != null && p.remoteEtaMaxHours != null) bits.push(`remote areas ${p.remoteEtaMinHours}-${p.remoteEtaMaxHours} hours`);
+    if (p.eta) bits.push(`general window ${p.eta.minDays}-${p.eta.maxDays} business days`);
+    if (p.warrantyMonths != null) bits.push(`device warranty ${p.warrantyMonths} months`);
+    if (p.cod) bits.push(p.cod.available ? 'cash on delivery available' : 'cash on delivery not available');
+    if (bits.length) {
+      lines.push(
+        `APPROVED POLICY CONFIG (owner-approved - the highest policy source; where any retrieved copy differs, this wins): ${bits.join('; ')}.`,
+      );
+    }
+  }
+
+  lines.push(
  '',
  request.channel === 'WEB'
 ? `Write the website chat reply now, entirely in ${languageLabel}: 2-4 sentences, no markdown, no emoji.`
@@ -333,10 +397,16 @@ function formatHistory(history: AgentMessage[]): string {
  */
 export function buildClarifyReply(
   language: string,
-  kind: 'product' | 'order' | 'policy',
+  kind: 'product' | 'order' | 'policy' | 'knowledge',
   topic?: 'delivery' | 'payment' | 'returns',
 ): string {
   const isAr = baseLanguage(language) === 'ar';
+  if (kind === 'knowledge') {
+    // Below the retrieval threshold: no facts were found, so ask - never invent specs (Phase 16).
+    return isAr
+      ? 'ما عندي هالتفصيل مؤكد في معلومات المنتجات عندنا. تقدر تقولي أي منتج أو موديل تقصد بالتحديد؟ وأتأكد لك من المواصفات، وإذا تحب أوصلك بمستشار يتابع معك.'
+      : 'I do not have that detail confirmed in our product information. Could you tell me which product or model you mean? I will check the specs for you, and I can bring in a colleague if you prefer.';
+  }
   if (kind === 'order') {
     return isAr
       ? 'ما لقيت طلب مطابق. ابعتلي رقم الطلب (مثلاً 48) أو البريد اللي طلبت فيه وأتحقق لك.'
@@ -381,6 +451,18 @@ const MARKET_AR: Record<string, string> = {
   'united states': 'أمريكا',
   france: 'فرنسا',
   germany: 'ألمانيا',
+};
+
+/** UAE cities covered by the in-city promise -> Arabic names (Phase 16). */
+const EMIRATE_AR: Record<string, string> = {
+  dubai: 'دبي',
+  'abu dhabi': 'أبوظبي',
+  sharjah: 'الشارقة',
+  ajman: 'عجمان',
+  'umm al quwain': 'أم القيوين',
+  'ras al khaimah': 'رأس الخيمة',
+  fujairah: 'الفجيرة',
+  'al ain': 'العين',
 };
 
 /** Currency code -> Arabic noun. An Arabic reply never shows "AED 25.00" in Latin letters. */
@@ -472,6 +554,11 @@ export function buildPolicyReply(
     fee?: { amount: number; formatted: string; currency: string } | null;
     freeOver?: { amount: number; formatted: string; currency: string } | null;
     eta?: { minDays: number; maxDays: number } | null;
+    inCity?: string[] | null;
+    inCityEtaHours?: number | null;
+    remoteEtaMinHours?: number | null;
+    remoteEtaMaxHours?: number | null;
+    warrantyMonths?: number | null;
     cod?: { available: boolean; fee: { amount: number; formatted: string } | null } | null;
     methods?: string[];
   },
@@ -490,6 +577,11 @@ export function buildPolicyReply(
     const free = fact.freeOver ?? null;
     const eta = fact.eta ?? null;
     const cod = fact.cod ?? null;
+    const inCity = fact.inCity ?? [];
+    const inCityHours = fact.inCityEtaHours ?? null;
+    const remoteMin = fact.remoteEtaMinHours ?? null;
+    const remoteMax = fact.remoteEtaMaxHours ?? null;
+    const warranty = fact.warrantyMonths ?? null;
     // Nothing numeric and no translatable option names: ask which city instead of guessing.
     if (!fee && !free && !eta && (isAr ? safeNamesAr.length === 0 : names.length === 0)) {
       return buildClarifyReply(language, 'policy', 'delivery');
@@ -503,6 +595,17 @@ export function buildPolicyReply(
       else if (freeAr) s.push(`التوصيل${place ? ` إلى ${place}` : ''} مجاني للطلبات فوق ${freeAr}.`);
       else if (safeNamesAr.length) s.push(`خيارات التوصيل${place ? ` إلى ${place}` : ''}: ${safeNamesAr.join('، ')}.`);
       if (eta) s.push(eta.minDays === eta.maxDays ? `المدة حوالي ${eta.minDays} أيام عمل.` : `المدة من ${eta.minDays} إلى ${eta.maxDays} أيام عمل.`);
+      if (inCityHours !== null) {
+        const arNames = inCity.map((c) => EMIRATE_AR[c.trim().toLowerCase()] ?? null);
+        const allAr = arNames.length > 0 && arNames.every((n): n is string => Boolean(n));
+        s.push(
+          allAr
+            ? `التوصيل داخل المدن (${[...new Set(arNames as string[])].join('، ')}) خلال ${inCityHours} ساعة.`
+            : `التوصيل داخل المدن خلال ${inCityHours} ساعة.`,
+        );
+      }
+      if (remoteMin !== null && remoteMax !== null) s.push(`المناطق النائية خلال ${remoteMin} إلى ${remoteMax} ساعة.`);
+      if (warranty !== null) s.push(warranty === 12 ? 'الأجهزة عليها ضمان سنة.' : `الأجهزة عليها ضمان ${warranty} شهراً.`);
       if (cod) {
         const codFee = cod.fee ? arabicMoney(cod.fee.formatted, fee?.currency ?? free?.currency) : null;
         if (cod.available) s.push(codFee ? `الدفع عند الاستلام متاح برسوم ${codFee}.` : 'الدفع عند الاستلام متاح.');
@@ -516,7 +619,11 @@ export function buildPolicyReply(
     if (feeEn) s.push(`Delivery${place ? ` to ${place}` : ''} is ${feeEn}${freeEn ? `, free over ${freeEn}` : ''}.`);
     else if (freeEn) s.push(`Delivery${place ? ` to ${place}` : ''} is free over ${freeEn}.`);
     else if (names.length) s.push(`Our delivery options${place ? ` for ${place}` : ''} are ${names.join(', ')}.`);
-    if (eta) s.push(eta.minDays === eta.maxDays ? `It arrives in about ${eta.minDays} business days.` : `It arrives in ${eta.minDays}–${eta.maxDays} business days.`);
+    if (inCityHours !== null && inCity.length > 0) s.push(`Inside the city (${inCity.join(', ')}) it arrives within ${inCityHours} hours.`);
+    else if (inCityHours !== null) s.push(`Inside the city it arrives within ${inCityHours} hours.`);
+    else if (eta) s.push(eta.minDays === eta.maxDays ? `It arrives in about ${eta.minDays} business days.` : `It arrives in ${eta.minDays}–${eta.maxDays} business days.`);
+    if (remoteMin !== null && remoteMax !== null) s.push(`Remote areas take ${remoteMin}–${remoteMax} hours.`);
+    if (warranty !== null) s.push(warranty === 12 ? 'Devices carry a 1-year warranty.' : `Devices carry a ${warranty}-month warranty.`);
     if (cod) {
       if (cod.available) s.push(cod.fee ? `Cash on delivery is available with a ${cod.fee.formatted} fee.` : 'Cash on delivery is available.');
       else s.push('Cash on delivery is not available for this market.');

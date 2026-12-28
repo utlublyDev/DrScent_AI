@@ -31,6 +31,39 @@ export class AppConfig {
   get qdrantUrl(): string {
     return this.config.get('QDRANT_URL', { infer: true });
   }
+  // ---- Phase 16: RAG knowledge layer ---------------------------------------
+  get knowledgeEnabled(): boolean {
+    return this.config.get('KNOWLEDGE_ENABLED', { infer: true });
+  }
+  get knowledgeTopK(): number {
+    return this.config.get('KNOWLEDGE_TOP_K', { infer: true });
+  }
+  get knowledgeCandidates(): number {
+    return this.config.get('KNOWLEDGE_CANDIDATES', { infer: true });
+  }
+  get knowledgeMinScore(): number {
+    return this.config.get('KNOWLEDGE_MIN_SCORE', { infer: true });
+  }
+  get knowledgeCollectionPrefix(): string {
+    return this.config.get('KNOWLEDGE_COLLECTION_PREFIX', { infer: true });
+  }
+  /** Provider-agnostic OpenAI-compatible embeddings endpoint (local Ollama by default). */
+  get embeddingConnection(): { baseUrl: string; model: string; dim: number; apiKey?: string } {
+    const provider = this.config.get('EMBEDDING_PROVIDER', { infer: true });
+    const model = this.config.get('EMBEDDING_MODEL', { infer: true });
+    const dim = this.config.get('EMBEDDING_DIM', { infer: true });
+    const explicit = this.config.get('EMBEDDING_BASE_URL', { infer: true });
+    const explicitKey = this.config.get('EMBEDDING_API_KEY', { infer: true });
+    if (provider === 'openai') {
+      const apiKey = explicitKey ?? this.config.get('OPENAI_API_KEY', { infer: true });
+      return { baseUrl: explicit ?? 'https://api.openai.com/v1', model, dim, ...(apiKey ? { apiKey } : {}) };
+    }
+    if (provider === 'gemini') {
+      const apiKey = explicitKey ?? this.config.get('GOOGLE_API_KEY', { infer: true });
+      return { baseUrl: explicit ?? 'https://generativelanguage.googleapis.com/v1beta/openai', model, dim, ...(apiKey ? { apiKey } : {}) };
+    }
+    return { baseUrl: explicit ?? 'http://127.0.0.1:11434/v1', model, dim, ...(explicitKey ? { apiKey: explicitKey } : {}) };
+  }
   get adminApiKey(): string {
     return this.config.get('ADMIN_API_KEY', { infer: true });
   }

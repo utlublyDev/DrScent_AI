@@ -4,6 +4,7 @@ import type { Prisma } from '@drscent/database';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AppConfig } from '../../config/app-config.service';
 import { CommerceService } from '../commerce/commerce.service';
+import { KnowledgeService } from '../knowledge/knowledge.service';
 import { MediaService } from '../media/media.service';
 import { OutboundDispatcher } from '../outbound/outbound.dispatcher';
 import { stripEmoji } from '../../common/text';
@@ -39,6 +40,7 @@ export class AgentService {
     private readonly outbound: OutboundDispatcher,
     private readonly commerce: CommerceService,
     private readonly media: MediaService,
+    private readonly knowledge: KnowledgeService,
   ) {
     this.graph = new CustomerServiceGraph({
       llm: config.llmConnection,
@@ -46,6 +48,8 @@ export class AgentService {
       // With commerce wired the graph may call a real lookup; without it every factual
       // question keeps escalating, exactly as before.
       ...(commerce.enabled ? { commerce } : {}),
+      // Phase 16: product/policy knowledge retrieval (Qdrant, per-tenant collection).
+      ...(knowledge.enabled ? { knowledge } : {}),
     });
   }
 
@@ -161,7 +165,10 @@ export class AgentService {
       },
       history,
       // Policies and refunds still have no source of truth; products and orders do.
-      availableTools: this.commerce.enabled ? ['product_search', 'order_status'] : [],
+      availableTools: [
+        ...(this.commerce.enabled ? ['product_search', 'order_status'] : []),
+        ...(this.knowledge.enabled ? ['knowledge_search'] : []),
+      ],
     };
 
     const result = await this.graph.invoke(request);
@@ -201,6 +208,8 @@ export class AgentService {
           // What a policy answer quoted (Phase 15): fee, free-over, ETA, COD switch and the
           // Medusa fields that answered - so "no card provider is configured" is auditable.
           policy: result.policy ?? null,
+          // Phase 16: retrieved chunk ids/sources/scores + any policy conflict (both values).
+          knowledge: result.knowledge ?? null,
         },
       },
     });

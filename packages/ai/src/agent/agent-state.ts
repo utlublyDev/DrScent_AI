@@ -127,7 +127,7 @@ export interface AgentResult {
   escalationReason: string | null;
   /** What the tool actually returned this turn (0 = none / no tool ran). */
   factCount?: number;
-  factsKind?: 'products' | 'orders' | 'policy';
+  factsKind?: 'products' | 'orders' | 'policy' | 'knowledge';
   /** Which rule routed this turn, and where products came from ("collection"/"sales"/"config"). */
   planReason?: string;
   /** Renderable product cards (web channel). Absent for WhatsApp: the transport is text. */
@@ -147,6 +147,33 @@ export interface AgentResult {
     eta: { minDays: number; maxDays: number } | null;
     cod: { available: boolean; fee: number | null } | null;
     methods: string[];
+  };
+  /**
+   * Phase 16: what knowledge retrieval returned this turn, journalled with the decision -
+   * the chunk ids, sources, scores and any conflict with the approved policy.
+   */
+  knowledge?: {
+    query: string;
+    locale: string;
+    localeUsed: string;
+    fallbackToEnglish: boolean;
+    topK: number;
+    threshold: number;
+    citations: Array<{
+      id: string;
+      source: string;
+      kind?: string | null;
+      title?: string | null;
+      url?: string | null;
+      page?: number | null;
+      printedPage?: number | null;
+      locale: string;
+      score: number;
+      vectorScore?: number | null;
+      keywordScore?: number | null;
+      productHandle?: string | null;
+    }>;
+    conflicts: Array<{ field: string; policy: string; copy: string; chunkId?: string | null; source?: string | null }>;
   };
   /** Model calls made, for cost/latency reporting. */
   usage: { calls: number; promptTokens: number; completionTokens: number };

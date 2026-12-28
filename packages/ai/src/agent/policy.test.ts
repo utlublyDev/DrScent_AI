@@ -5,8 +5,9 @@ import { buildPolicyReply } from './prompts';
 /**
  * Phase 15: the policy answer quotes the store's real numbers - never "calculated at
  * checkout", never a card/Tabby/Tamara method the region does not have.
- * The values below are the ones seeded into Medusa region metadata
- * (scripts/seed_delivery_policy.mjs) and priced by the paid shipping option.
+ * The values below are the owner-approved UAE policy seeded into Medusa region metadata
+ * (scripts/seed_delivery_policy.mjs, Phase 16): free over AED 100, 48h in-city
+ * (Dubai / Abu Dhabi / Sharjah / Ajman), 48–72h remote, 1-year device warranty.
  */
 const uae = {
   market: 'united arab emirates',
@@ -16,15 +17,22 @@ const uae = {
     { name: 'Free Delivery — UAE', price: 'AED 0.00' },
   ],
   fee: { amount: 25, formatted: 'AED 25.00', currency: 'aed' },
-  freeOver: { amount: 250, formatted: 'AED 250.00', currency: 'aed' },
-  eta: { minDays: 3, maxDays: 5 },
+  freeOver: { amount: 100, formatted: 'AED 100.00', currency: 'aed' },
+  eta: { minDays: 2, maxDays: 3 },
+  inCity: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman'],
+  inCityEtaHours: 48,
+  remoteEtaMinHours: 48,
+  remoteEtaMaxHours: 72,
+  warrantyMonths: 12,
   cod: { available: true, fee: null },
 };
 
 test('delivery EN quotes fee, threshold, ETA and COD in one answer', () => {
   const reply = buildPolicyReply('en', 'delivery', uae);
-  assert.match(reply, /Delivery to United Arab Emirates is AED 25\.00, free over AED 250\.00\./);
-  assert.match(reply, /arrives in 3–5 business days/);
+  assert.match(reply, /Delivery to United Arab Emirates is AED 25\.00, free over AED 100\.00\./);
+  assert.match(reply, /Inside the city \(Dubai, Abu Dhabi, Sharjah, Ajman\) it arrives within 48 hours\./);
+  assert.match(reply, /Remote areas take 48–72 hours\./);
+  assert.match(reply, /Devices carry a 1-year warranty\./);
   assert.match(reply, /Cash on delivery is available\./);
   assert.doesNotMatch(reply, /calculated at checkout/i);
 });
@@ -32,8 +40,10 @@ test('delivery EN quotes fee, threshold, ETA and COD in one answer', () => {
 test('delivery AR quotes the same numbers entirely in Arabic (currency too)', () => {
   const reply = buildPolicyReply('ar', 'delivery', uae);
   assert.match(reply, /التوصيل إلى الإمارات بـ 25\.00 درهم/);
-  assert.match(reply, /مجاني للطلبات فوق 250\.00 درهم/);
-  assert.match(reply, /من 3 إلى 5 أيام عمل/);
+  assert.match(reply, /مجاني للطلبات فوق 100\.00 درهم/);
+  assert.match(reply, /داخل المدن \(دبي، أبوظبي، الشارقة، عجمان\) خلال 48 ساعة/);
+  assert.match(reply, /المناطق النائية خلال 48 إلى 72 ساعة/);
+  assert.match(reply, /ضمان سنة/);
   assert.match(reply, /الدفع عند الاستلام متاح/);
   assert.doesNotMatch(reply, /United Arab Emirates/);
   // No Latin word at all: currency, option names and statuses are all Arabic.
@@ -51,12 +61,39 @@ test('delivery AR translates the Medusa option names, never pastes them', () => 
     fee: null,
     freeOver: null,
     eta: null,
+    inCity: null,
+    inCityEtaHours: null,
+    remoteEtaMinHours: null,
+    remoteEtaMaxHours: null,
+    warrantyMonths: null,
     cod: null,
   });
   assert.match(reply, /خيارات التوصيل إلى السعودية/);
   assert.match(reply, /التوصيل العادي/);
   assert.match(reply, /توصيل مجاني/);
   assert.doesNotMatch(reply, /[A-Za-z]/);
+});
+
+test('a market without approved policy never invents a threshold, ETA or warranty', () => {
+  const reply = buildPolicyReply('en', 'delivery', {
+    market: 'saudi arabia',
+    marketName: 'Saudi Arabia',
+    options: [
+      { name: 'Standard Delivery — Saudi Arabia', price: 'SAR 25.00' },
+      { name: 'Free Delivery — Saudi Arabia', price: 'SAR 0.00' },
+    ],
+    fee: { amount: 25, formatted: 'SAR 25.00', currency: 'sar' },
+    freeOver: null,
+    eta: null,
+    inCity: null,
+    inCityEtaHours: null,
+    remoteEtaMinHours: null,
+    remoteEtaMaxHours: null,
+    warrantyMonths: null,
+  });
+  assert.match(reply, /Delivery to Saudi Arabia is SAR 25\.00\./);
+  assert.doesNotMatch(reply, /free over/i);
+  assert.doesNotMatch(reply, /hours|business days|warranty/i);
 });
 
 test('payment EN names COD and admits card is not enabled (no invented provider)', () => {

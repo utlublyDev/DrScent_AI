@@ -22,8 +22,9 @@ import {
   buildSystemPrompt,
 } from './prompts';
 import { planTurn, type TurnPlan } from './plan';
+import { detectPolicyConflicts } from './knowledge';
 import { baseLanguage, findLanguageViolations, languageName, normalizeLanguageCode } from './language';
-import type { BusinessFacts, CommerceTools, ProductFact } from './tools';
+import type { BusinessFacts, CommerceTools, KnowledgeSearchResult, KnowledgeTools, PolicyFact, ProductFact } from './tools';
 import type { ProductCard } from './agent-state';
 
 export interface GraphOptions {
@@ -35,6 +36,8 @@ export interface GraphOptions {
    * behaviour: every factual question escalates.
    */
   commerce?: CommerceTools;
+  /** Phase 16: the tenant's knowledge retrieval (catalog PDF + website). Absent = no lookup. */
+  knowledge?: KnowledgeTools;
 }
 
 /** Recent turns the classifier sees. The answer node still gets the full history. */
@@ -55,6 +58,7 @@ export class CustomerServiceGraph {
   private readonly modelName: string;
   private readonly confidenceThreshold: number;
   private readonly commerce: CommerceTools | undefined;
+  private readonly knowledge: KnowledgeTools | undefined;
   private readonly graph;
 
   constructor(options: GraphOptions) {
@@ -92,6 +96,7 @@ export class CustomerServiceGraph {
     this.modelName = options.llm.defaultModel;
     this.confidenceThreshold = options.confidenceThreshold ?? 0.55;
     this.commerce = options.commerce;
+    this.knowledge = options.knowledge;
 
     this.graph = new StateGraph(AgentStateAnnotation)
       .addNode('screen', (state: AgentState) => this.screen(state))
@@ -176,7 +181,9 @@ export class CustomerServiceGraph {
             factCount:
               facts.kind === 'policy'
                 ? (facts.policy?.options.length ?? 0)
-                : (facts.products?.length ?? 0) + (facts.orders?.length ?? 0),
+                : facts.kind === 'knowledge'
+                  ? (facts.knowledge?.chunks.length ?? 0)
+                  : (facts.products?.length ?? 0) + (facts.orders?.length ?? 0) + (facts.knowledge?.chunks.length ?? 0),
             factsKind: facts.kind,
           }
         : {}),
@@ -191,6 +198,33 @@ export class CustomerServiceGraph {
               eta: facts.policy.eta ?? null,
               cod: facts.policy.cod ? { available: facts.policy.cod.available, fee: facts.policy.cod.fee?.amount ?? null } : null,
               methods: facts.policy.methods ?? facts.policy.options.map((o) => o.name),
+            },
+          }
+        : {}),
+      ...(facts?.knowledge
+        ? {
+            knowledge: {
+              query: facts.knowledge.query,
+              locale: facts.knowledge.locale,
+              localeUsed: facts.knowledge.localeUsed,
+              fallbackToEnglish: facts.knowledge.fallbackToEnglish,
+              topK: facts.knowledge.topK,
+              threshold: facts.knowledge.threshold,
+              citations: facts.knowledge.chunks.map((c) => ({
+                id: c.id,
+                source: c.source,
+                kind: c.kind ?? null,
+                title: c.title ?? null,
+                url: c.url ?? null,
+                page: c.page ?? null,
+                printedPage: c.printedPage ?? null,
+                locale: c.locale,
+                score: Number(c.score.toFixed(3)),
+                vectorScore: c.vectorScore ?? null,
+                keywordScore: c.keywordScore ?? null,
+                productHandle: c.productHandle ?? null,
+              })),
+              conflicts: facts.knowledge.conflicts ?? [],
             },
           }
         : {}),
@@ -278,8 +312,13 @@ export class CustomerServiceGraph {
 
     if (plan.action === 'escalate') return 'escalate';
 
+    // Phase 16: knowledge questions route to knowledge_search before any answer.
+    if (plan.action === 'knowledge') return this.knowledge ? 'tools' : 'clarify';
+
     if (plan.action === 'product' || plan.action === 'order' || plan.action === 'best_sellers' || plan.action === 'offers') {
-      return this.commerce ? 'tools' : 'clarify';
+      if (this.commerce) return 'tools';
+      // Combined product + knowledge question with the catalogue off: knowledge still answers.
+      return plan.knowledgeQuery && this.knowledge ? 'tools' : 'clarify';
     }
 
     // Delivery / payment / returns: answered from the store's own shipping and payment
@@ -300,13 +339,45 @@ export class CustomerServiceGraph {
   private async gather(state: AgentState): Promise<Partial<AgentState>> {
     const classification = state.classification as Classification;
     const plan = state.plan;
-    if (!this.commerce || !plan) return { facts: null };
+    if (!plan) return { facts: null };
+    if (!this.commerce && !this.knowledge) return { facts: null };
     // The market the customer named beats the page context: "delivery to Riyadh" answered
     // with Saudi options, not every GCC option at once.
     const market = plan.market ?? state.request.pageContext?.market ?? null;
+    const locale: 'ar' | 'en' = baseLanguage(classification?.language ?? state.request.language) === 'ar' ? 'ar' : 'en';
+    const productHandle = state.request.pageContext?.productHandle ?? null;
+    /**
+     * Phase 16 knowledge lookup: retrieval + the approved policy config (so warranty/delivery
+     * numbers come from the owner config and any copy conflict is journalled with both values).
+     */
+    const loadKnowledge = async (query: string) => {
+      if (!this.knowledge) return { knowledge: null as KnowledgeSearchResult | null, policy: null as PolicyFact | null };
+      const [res, policy] = await Promise.all([
+        this.knowledge.knowledgeSearch({ query, locale, tenantId: state.request.tenantId, productHandle }).catch(() => null),
+        this.commerce?.policy ? this.commerce.policy('delivery', market ?? undefined).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (!res) return { knowledge: null, policy };
+      const conflicts = policy ? detectPolicyConflicts(res.chunks, policy) : [];
+      return { knowledge: { ...res, conflicts } as KnowledgeSearchResult, policy };
+    };
 
     try {
+      if (plan.action === 'knowledge') {
+        const { knowledge, policy } = await loadKnowledge(plan.knowledgeQuery ?? state.request.message);
+        if (!knowledge) return { facts: null };
+        return {
+          facts: {
+            kind: 'knowledge',
+            currency: 'aed',
+            knowledge,
+            ...(policy ? { policy } : {}),
+            empty: knowledge.empty || knowledge.chunks.length === 0,
+          },
+        };
+      }
+
       if (plan.action === 'best_sellers') {
+        if (!this.commerce) return { facts: null };
         const result = await this.commerce.bestSellers?.({ limit: 5 });
         if (!result) return { facts: null };
         return {
@@ -325,6 +396,7 @@ export class CustomerServiceGraph {
       }
 
       if (plan.action === 'offers') {
+        if (!this.commerce) return { facts: null };
         const offers = await this.commerce.offers?.({ limit: 5 });
         if (!offers) return { facts: null };
         if (offers.products.length > 0) {
@@ -358,12 +430,13 @@ export class CustomerServiceGraph {
 
       if (plan.action === 'policy') {
         const topic = plan.policyTopic ?? 'delivery';
-        const fact = await this.commerce.policy?.(topic, market);
+        const fact = await this.commerce?.policy?.(topic, market);
         if (!fact) return { facts: null };
         return { facts: { kind: 'policy', currency: 'aed', policy: fact, empty: fact.options.length === 0 } };
       }
 
       if (plan.action === 'order' || classification.intent === 'order_status') {
+        if (!this.commerce) return { facts: null };
         const { email, emailVerified, phoneDigits } = state.request.customer;
         // Order data is identity-bound: without a verified email the only correct answer is
         // to ask for one. Written in code so the model can never skip the check.
@@ -392,14 +465,39 @@ export class CustomerServiceGraph {
       // Arabic nouns and singularised plurals), then the classifier's suggestion, then the
       // customer's own words.
       const query = (plan.searchQuery ?? classification.searchQuery ?? '').trim() || state.request.message;
-      const result = await this.commerce.searchProducts(query);
+      if (!this.commerce) {
+        // Combined question with the catalogue off: the knowledge tool can still answer.
+        if (plan.knowledgeQuery && this.knowledge) {
+          const { knowledge, policy } = await loadKnowledge(plan.knowledgeQuery);
+          if (!knowledge) return { facts: null };
+          return {
+            facts: {
+              kind: 'knowledge',
+              currency: 'aed',
+              knowledge,
+              ...(policy ? { policy } : {}),
+              empty: knowledge.empty || knowledge.chunks.length === 0,
+            },
+          };
+        }
+        return { facts: null };
+      }
+      // Combined question (Phase 16): price/stock from Medusa, specs/usage/warranty from knowledge.
+      const wantsKnowledge = Boolean(plan.knowledgeQuery) && Boolean(this.knowledge);
+      const [result, k] = await Promise.all([
+        this.commerce.searchProducts(query),
+        wantsKnowledge ? loadKnowledge(plan.knowledgeQuery as string) : Promise.resolve({ knowledge: null as KnowledgeSearchResult | null, policy: null as PolicyFact | null }),
+      ]);
+      const knowledgeEmpty = !k.knowledge || k.knowledge.empty || k.knowledge.chunks.length === 0;
       return {
         facts: {
           kind: 'products',
           currency: result.products[0]?.currency?.toLowerCase() ?? 'aed',
           products: result.products,
-          empty: result.products.length === 0,
+          empty: result.products.length === 0 && knowledgeEmpty,
           ...(result.interpretedAs ? { interpretedAs: result.interpretedAs } : {}),
+          ...(k.knowledge ? { knowledge: k.knowledge } : {}),
+          ...(k.knowledge && k.policy ? { policy: k.policy } : {}),
         },
       };
     } catch {
@@ -517,7 +615,14 @@ export class CustomerServiceGraph {
       };
     }
 
-    const kind = plan?.action === 'order' ? 'order' : plan?.action === 'policy' ? 'policy' : 'product';
+    const kind =
+      plan?.action === 'order'
+        ? 'order'
+        : plan?.action === 'policy'
+          ? 'policy'
+          : plan?.action === 'knowledge'
+            ? 'knowledge'
+            : 'product';
     return {
       decision: 'answer',
       escalationReason: null,
