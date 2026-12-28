@@ -371,12 +371,21 @@ export class CommerceService implements CommerceTools {
     const region = this.pickRegion(regionsRes.regions ?? [], wanted);
     const currency = (region?.currency_code ?? this.currency).toLowerCase();
     const delivery = ((region?.metadata as { delivery?: Record<string, unknown> } | null)?.delivery ?? {}) as Record<string, unknown>;
+    const policyMeta = ((region?.metadata as { policy?: Record<string, unknown> } | null)?.policy ?? {}) as Record<string, unknown>;
     const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
 
     const freeOverAmount = num(delivery.free_over);
     const etaMin = num(delivery.eta_min_days);
     const etaMax = num(delivery.eta_max_days);
     const codFeeAmount = num(delivery.cod_fee) ?? 0;
+    // Phase 16 approved policy fields (owner values): in-city hours + cities, remote window, warranty.
+    const inCity = Array.isArray(delivery.in_city)
+      ? (delivery.in_city as unknown[]).filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+      : null;
+    const inCityEtaHours = num(delivery.in_city_eta_hours);
+    const remoteEtaMinHours = num(delivery.remote_eta_min_hours);
+    const remoteEtaMaxHours = num(delivery.remote_eta_max_hours);
+    const warrantyMonths = num(policyMeta.warranty_months);
     const providers = (region?.payment_providers ?? []).filter((p) => p.is_enabled !== false && p.id);
     // `pp_system_default` is Medusa's manual provider: the store collects payment itself, which
     // is cash on delivery here. It is the only provider today, so it IS the payment method.
@@ -440,9 +449,14 @@ export class CommerceService implements CommerceTools {
         fee: fee === null ? null : { amount: fee, formatted: formatMajorUnits(currency, fee), currency },
         freeOver: freeOverAmount === null ? null : { amount: freeOverAmount, formatted: formatMajorUnits(currency, freeOverAmount), currency },
         eta,
+        inCity,
+        inCityEtaHours,
+        remoteEtaMinHours,
+        remoteEtaMaxHours,
+        warrantyMonths,
         cod,
         methods,
-        source: sourceFields.join('+'),
+        source: sourceFields.join('+') + (warrantyMonths !== null ? '+metadata.policy:warranty' : ''),
       };
     }
 
@@ -455,6 +469,7 @@ export class CommerceService implements CommerceTools {
       summary: methods.join(' · '),
       cod,
       methods,
+      warrantyMonths,
       // `online` empty is the fact the reply has to admit (no card provider configured yet).
       source: `region.payment_providers${online.length ? `:${online.join(',')}` : ':manual-only'}${codFeeAmount > 0 ? '+metadata.delivery:cod_fee' : ''}`,
     };
