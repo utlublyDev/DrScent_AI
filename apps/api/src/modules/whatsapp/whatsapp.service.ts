@@ -4,6 +4,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AppConfig } from '../../config/app-config.service';
 import { ConversationsService } from '../conversations/conversations.service';
 import { SessionsService } from './sessions.service';
+import { isNoLidUserError, normalizeChatId, resolveOutboundAddress, type OutboundAddress } from './outbound-address';
 
 export interface SendTextCommand {
   tenantId: string;
@@ -48,7 +49,7 @@ export class WhatsappService {
       tenantId: cmd.tenantId,
       conversationId: conversation.id,
       sessionExternalId: session.externalId,
-      chatId,
+      address: { chatId, fallbackChatId: null },
       text: cmd.text,
       senderType: cmd.senderType ?? 'SYSTEM',
       senderUserId: cmd.senderUserId ?? null,
@@ -77,13 +78,11 @@ export class WhatsappService {
     if (!conversation) {
       throw new BadRequestException({ code: 'CONVERSATION_NOT_FOUND', message: 'Conversation not found in this tenant' });
     }
-    // Measured: WAHA answers 500 "No LID for user" when a send is addressed to a bare
-    // `@lid`, while the phone number works (it resolves to the LID itself). So a verified
-    // phone identity is the transport address; the LID is only a fallback.
-    const identityKey = conversation.customer.identityKey ?? '';
-    const phoneKey = /^[1-9]\d{7,14}$/.test(identityKey) ? identityKey : null;
-    const chatId = normalizeChatId(phoneKey ?? conversation.customer.waIdentity ?? identityKey);
-    if (!chatId) {
+    // Reply to the exact `from` the customer wrote from (rule 2): `waIdentity` is that chat
+    // id, including `@lid`. The phone identity is only the fallback for a WAHA "No LID for
+    // user" refusal - never the primary address.
+    const address = resolveOutboundAddress(conversation.customer);
+    if (!address) {
       throw new BadRequestException({ code: 'INVALID_CHAT_ID', message: 'Conversation has no usable WhatsApp address' });
     }
     const session = await this.resolveSession(input.tenantId, undefined);
@@ -91,7 +90,7 @@ export class WhatsappService {
       tenantId: input.tenantId,
       conversationId: conversation.id,
       sessionExternalId: session.externalId,
-      chatId,
+      address,
       text: input.text,
       senderType: input.senderType ?? 'SYSTEM',
       senderUserId: input.senderUserId ?? null,
@@ -102,7 +101,7 @@ export class WhatsappService {
     tenantId: string;
     conversationId: string;
     sessionExternalId: string;
-    chatId: string;
+    address: OutboundAddress;
     text: string;
     senderType: 'AI' | 'AGENT' | 'SYSTEM';
     senderUserId: string | null;
@@ -110,7 +109,9 @@ export class WhatsappService {
     // 1) Talk to the provider FIRST. Only a provider failure means "not sent".
     let result;
     try {
-      result = await this.provider.sendMessage({ session: input.sessionExternalId, chatId: input.chatId, text: input.text });
+      result = await this.atAddress(input.address, (chatId) =>
+        this.provider.sendMessage({ session: input.sessionExternalId, chatId, text: input.text }),
+      );
     } catch (err) {
       // The send failed: keep the evidence in the conversation instead of dropping it.
       await this.conversations
@@ -165,19 +166,19 @@ export class WhatsappService {
     if (!conversation) {
       throw new BadRequestException({ code: 'CONVERSATION_NOT_FOUND', message: 'Conversation not found in this tenant' });
     }
-    const identityKey = conversation.customer.identityKey ?? '';
-    const phoneKey = /^[1-9]\d{7,14}$/.test(identityKey) ? identityKey : null;
-    const chatId = normalizeChatId(phoneKey ?? conversation.customer.waIdentity ?? identityKey);
-    if (!chatId) {
+    const address = resolveOutboundAddress(conversation.customer);
+    if (!address) {
       throw new BadRequestException({ code: 'INVALID_CHAT_ID', message: 'Conversation has no usable WhatsApp address' });
     }
     const session = await this.resolveSession(input.tenantId, undefined);
-    const result = await this.provider.sendVoice({
-      session: session.externalId,
-      chatId,
-      base64: input.base64,
-      mimetype: input.mimetype,
-    });
+    const result = await this.atAddress(address, (chatId) =>
+      this.provider.sendVoice({
+        session: session.externalId,
+        chatId,
+        base64: input.base64,
+        mimetype: input.mimetype,
+      }),
+    );
     const stored = await this.conversations.appendOutboundMessageIdempotent({
       tenantId: input.tenantId,
       conversationId: conversation.id,
@@ -190,6 +191,25 @@ export class WhatsappService {
     await this.conversations.touchConversationById(conversation.id, new Date());
     this.logger.log(`Voice note sent for conversation ${conversation.id} (${result.providerMessageId ?? 'no id'})`);
     return { messageId: stored.id, providerMessageId: result.providerMessageId };
+  }
+
+  /**
+   * Sends to `address.chatId` (the exact `from`). Only if WAHA refuses a bare `@lid`
+   * with "No LID for user" does the reply retry at the phone fallback, and that fallback
+   * is logged so the refusal stays visible instead of silently changing the route.
+   */
+  private async atAddress<T>(address: OutboundAddress, attempt: (chatId: string) => Promise<T>): Promise<T> {
+    try {
+      return await attempt(address.chatId);
+    } catch (err) {
+      if (address.fallbackChatId && isNoLidUserError(err)) {
+        this.logger.warn(
+          `WAHA refused ${address.chatId} ("No LID for user") - retrying at phone fallback ${address.fallbackChatId}`,
+        );
+        return attempt(address.fallbackChatId);
+      }
+      throw err;
+    }
   }
 
   private async resolveSession(tenantId: string, externalId?: string) {
@@ -214,12 +234,25 @@ export class WhatsappService {
 
   private async conversationFor(tid: string, sessionId: string, chatId: string) {
     const identityKey = chatId.replace(/@(c\.us|s\.whatsapp\.net)$/, '');
-    const customer = await this.prisma.db.customer.findFirst({
+    const byIdentity = await this.prisma.db.customer.findFirst({
       where: { tenantId: tid, identityKey },
       select: { id: true, preferredLanguage: true },
     });
-    if (!customer) return null;
-    return this.conversations.getOrCreateOpenConversation(tid, customer.id, sessionId, customer.preferredLanguage);
+    if (byIdentity) {
+      return this.conversations.getOrCreateOpenConversation(tid, byIdentity.id, sessionId, byIdentity.preferredLanguage);
+    }
+    // A @lid address is not a phone number: the customer's identityKey is "lid:<digits>",
+    // so the chat id it was first seen with (`waIdentity`) is how the row is found.
+    if (/@lid$/.test(chatId)) {
+      const byLid = await this.prisma.db.customer.findFirst({
+        where: { tenantId: tid, waIdentity: chatId },
+        select: { id: true, preferredLanguage: true },
+      });
+      if (byLid) {
+        return this.conversations.getOrCreateOpenConversation(tid, byLid.id, sessionId, byLid.preferredLanguage);
+      }
+    }
+    return null;
   }
 
   /** Applies the webhook configuration to a live provider session. */
@@ -239,14 +272,5 @@ function tenantId(cmd: SendTextCommand): string {
   return cmd.tenantId;
 }
 
-/** Accepts "+9715...", "9715...", "9715...@c.us" and returns the WAHA chat id. */
-export function normalizeChatId(input: string): string | null {
-  const raw = (input ?? '').trim().toLowerCase();
-  if (!raw) return null;
-  if (/@(c\.us|s\.whatsapp\.net)$/.test(raw)) {
-    const digits = raw.replace(/@(c\.us|s\.whatsapp\.net)$/, '').replace(/[^0-9]/g, '');
-    return digits.length >= 8 && digits.length <= 15 ? `${digits}@c.us` : null;
-  }
-  const digits = raw.replace(/[^0-9]/g, "");
-  return digits.length >= 8 && digits.length <= 15 ? `${digits}@c.us` : null;
-}
+/** Re-exported so existing imports keep working; the rules live in outbound-address.ts. */
+export { normalizeChatId };
