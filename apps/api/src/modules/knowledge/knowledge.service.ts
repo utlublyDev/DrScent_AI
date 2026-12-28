@@ -93,6 +93,18 @@ export class KnowledgeService implements KnowledgeTools {
     const candidates = this.config.knowledgeCandidates;
     const dense = await this.denseSearch(collection, query, locale, candidates);
     const corpus = await this.corpus(collection, locale);
+    // Unknown-named-entity gate: if the question names something that appears NOWHERE in the
+    // tenant's corpus (e.g. a fabricated model "Orbital Zero", a fragrance "Zephyr"), no chunk
+    // can be evidence for it -> return no facts and let the agent ask instead of guessing.
+    const qTokens = tokenize(query);
+    const entityTokens = qTokens.filter((t) => !isLowSignal(t));
+    if (entityTokens.length > 0) {
+      const unknown = entityTokens.filter((t) => !knownInCorpus(corpus.df, t));
+      if (unknown.length > 0) {
+        this.logger.debug?.(`knowledge: unknown entity ${unknown.join(',')} -> no facts`);
+        return { chunks: [] };
+      }
+    }
     const keyword = bm25Rank(corpus, query, candidates);
 
     const denseById = new Map(dense.map((d) => [d.id, d]));
@@ -254,6 +266,9 @@ function buildCorpusView(entry: { docs: Bm25Doc[]; avgLen: number; df: Map<strin
 const STOP = new Set([
   'the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'is', 'are', 'was', 'be', 'with', 'at', 'by', 'from', 'as', 'it', 'its', 'this', 'that', 'what', 'how', 'do', 'does', 'can', 'i', 'you', 'your', 'we', 'our', 'me', 'my',
   'في', 'من', 'على', 'الى', 'إلى', 'عن', 'مع', 'هو', 'هي', 'هل', 'ما', 'ماذا', 'كيف', 'كم', 'و', 'او', 'أو', 'ال', 'هذا', 'هذه', 'ذلك', 'التي', 'الذي', 'انا', 'أنا', 'انت', 'أنت', 'عندكم', 'عندي',
+  // filler verbs / question words that carry no entity information (kept out of entity evidence)
+  'come', 'comes', 'get', 'got', 'tell', 'show', 'give', 'know', 'need', 'want', 'have', 'has', 'had', 'make', 'made', 'sell', 'sells', 'buy', 'find', 'look', 'looking', 'there', 'any', 'some', 'please', 'about', 'all', 'use', 'using', 'used', 'works', 'work', 'long', 'last', 'often', 'much', 'many', 'more', 'could', 'would', 'should', 'will', 'shall', 'may', 'might', 'must', 'which', 'who', 'when', 'where', 'why', 'if', 'so', 'just', 'also', 'very', 'really', 'available', 'still', 'currently', 'right', 'now',
+  'between', 'بين', 'وش', 'ايش', 'أيش', 'ابي', 'أبي', 'ابغى', 'أبغى', 'ودي', 'ابي', 'تبيعون', 'تبيعوا', 'عندك', 'فيها', 'فيه', 'يوجد', 'توجد', 'ممكن', 'لو', 'سمحتو', 'حتى', 'كل', 'بعد', 'قبل',
 ]);
 
 /** Arabic-aware tokenizer: diacritics folded, alef/ta-marbuta/ya normalised, Latin lowercased. */
@@ -298,7 +313,7 @@ const DOMAIN_GENERIC = new Set([
   'fabric', 'scent', 'scents', 'scented', 'candle', 'candles', 'machine', 'machines',
   'product', 'products', 'device', 'devices', 'bottle', 'bottles', 'dr', 'best', 'good',
   'work', 'works', 'made', 'make', 'using', 'one', 'two', 'price', 'stock', 'buy', 'sell',
-  'sells', 'called', 'name', 'called', 'جهاز', 'اجهزه', 'أجهزة', 'تعطير', 'بخاخ', 'زيت',
+  'sells', 'called', 'name', 'called', 'portable', 'محمول', 'المحمول', 'متنقل', 'جهاز', 'اجهزه', 'أجهزة', 'تعطير', 'بخاخ', 'زيت',
   'عطر', 'عطور', 'منتج', 'منتجات', 'معطر', 'معطرات', 'رائحه', 'رائحة',
 ]);
 
@@ -308,6 +323,8 @@ const ASPECT_WORDS = new Set([
   'dimension', 'weight', 'material', 'ingredients', 'ingredient', 'notes', 'maintenance',
   'cleaning', 'clean', 'refill', 'difference', 'compare', 'comparison', 'noise', 'price',
   'stock', 'size', 'sizes', 'square', 'meter', 'meters', 'metre', 'metres', 'sqm', 'spec', 'specs',
+  'يغطي', 'تغطي', 'يغطى', 'تغطى', 'تشتغل', 'يعمل', 'تعمل', 'يجي', 'يجيك',
+  'استخدم', 'استعمل', 'تستخدم', 'استخدام', 'استعمال', 'طريقه', 'طريقة',
   'specifications', 'specification', 'use', 'how', 'work', 'works', 'long', 'last', 'often',
   'many', 'much', 'تغطيه', 'تغطية', 'التغطيه', 'التغطية', 'ضمان', 'الضمان', 'كفاله', 'كفالة',
   'سعه', 'سعة', 'السعه', 'السعة', 'بطاريه', 'بطارية', 'البطاريه', 'البطارية', 'صيانه', 'صيانة',
@@ -376,6 +393,8 @@ const SYNONYMS: Record<string, string[]> = {
   دسبنسر: ['دسبنسر', 'dispenser'],
   موزع: ['موزع', 'موزعات', 'dispenser'],
   موزعات: ['موزعات', 'موزع', 'dispenser'],
+  استخدم: ['استخدام', 'استعمال', 'تشغيل', 'طريقه'],
+  استعمال: ['استخدام', 'استعمال', 'طريقه'],
 };
 
 function normalizeForMatch(text: string): string {
@@ -392,6 +411,27 @@ function normalizeForMatch(text: string): string {
  * Informative = tokens after stopwords that are not domain-generic (diffuser/spray/...);
  * each term is checked with its synonyms. Numbers/sizes (100, 10ml) count as informative.
  */
+/** Is this token (or a synonym / definite-article form) present anywhere in the locale corpus? */
+export function knownInCorpus(df: Map<string, number>, term: string): boolean {
+  const bare = term.startsWith('ال') && term.length > 3 ? term.slice(2) : null;
+  const forms = [
+    term,
+    ...(bare ? [bare] : []),
+    // bare form may exist in the corpus with the definite article only ("تعطير" -> "التعطير")
+    ...(bare ? [`ال${bare}`] : []),
+    ...(SYNONYMS[term] ?? []),
+    ...(bare ? (SYNONYMS[bare] ?? []) : []),
+  ];
+  return forms.some((f) => tokenize(f).some((t) => (df.get(t) ?? 0) > 0));
+}
+
+/** Domain word / aspect word, with the Arabic definite article tolerated ("الليد" ~ "ليد"). */
+function isLowSignal(token: string): boolean {
+  const bare = token.startsWith('ال') && token.length > 3 ? token.slice(2) : null;
+  const forms = bare ? [token, bare] : [token];
+  return forms.some((f) => DOMAIN_GENERIC.has(f) || ASPECT_WORDS.has(f));
+}
+
 export function hasEvidence(query: string, chunkText: string): boolean {
   const qTokens = tokenize(query);
   if (qTokens.length === 0) return false;
@@ -401,11 +441,10 @@ export function hasEvidence(query: string, chunkText: string): boolean {
   // When the question names an entity, the chunk must contain that entity (with synonyms), so a
   // fabricated model ("Orbital Zero diffuser") cannot pass on the topic word coverage alone.
   // When the question names no entity ("what is the warranty?"), the aspect evidence is enough.
-  const entities = qTokens.filter((t) => !DOMAIN_GENERIC.has(t) && !ASPECT_WORDS.has(t));
-  const aspects = qTokens.filter((t) => !DOMAIN_GENERIC.has(t));
-  const terms = entities.length > 0 ? entities : aspects;
+  const entities = qTokens.filter((t) => !isLowSignal(t));
+  const aspects = qTokens.filter((t) => !isLowSignal(t) || ASPECT_WORDS.has(t));
   const haystack = normalizeForMatch(chunkText);
-  for (const term of terms) {
+  const matchesTerm = (term: string): boolean => {
     // Arabic definite article: "الليد" and "ليد" are the same word for evidence purposes.
     const bare = term.startsWith('ال') && term.length > 3 ? term.slice(2) : null;
     const candidates = [
@@ -423,8 +462,14 @@ export function hasEvidence(query: string, chunkText: string): boolean {
         : new RegExp(`(^|[^a-z0-9])${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`, 'i');
       if (re.test(haystack)) return true;
     }
-  }
-  return false;
+    return false;
+  };
+  if (entities.length === 0) return aspects.some(matchesTerm);
+  // Any named entity token (or its synonyms) counts as evidence for this chunk; whether the
+  // query names something unknown at all is decided per query with corpus document frequency
+  // (unknownEntity below), which is what blocks fabricated model names without breaking
+  // comparison questions that compare two known models.
+  return entities.some(matchesTerm);
 }
 
 function str(v: unknown): string | null {
