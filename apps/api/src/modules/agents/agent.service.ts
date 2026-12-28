@@ -62,7 +62,16 @@ export class AgentService {
   async replyTo(
     tenantId: string,
     conversationId: string,
-    options: { send: boolean; asVoice?: boolean },
+    options: {
+      send: boolean;
+      asVoice?: boolean;
+      /**
+       * Runs after the reply is composed and immediately before the transport send.
+       * The WhatsApp path uses it to finish the human pacing (wait out the typing delay
+       * and clear the bubble) so "stop typing" always precedes "send".
+       */
+      beforeSend?: (draft: { text: string; kind: 'text' | 'voice' }) => Promise<void>;
+    },
   ): Promise<AgentReplyOutcome> {
     const conversation = await this.prisma.db.conversation.findFirst({
       where: { id: conversationId, tenantId },
@@ -243,6 +252,7 @@ export class AgentService {
       if (options.asVoice && voiceLanguage && this.outbound.supportsVoice(conversation.channel)) {
         const voice = await this.media.synthesize(reply, result.language as 'ar' | 'en');
         if (voice) {
+          await options.beforeSend?.({ text: reply, kind: 'voice' });
           const sent = await this.outbound.send(tenantId, conversationId, {
             kind: 'voice',
             base64: voice.base64,
@@ -257,6 +267,7 @@ export class AgentService {
     }
 
     if (options.send && !sentMessageId) {
+      await options.beforeSend?.({ text: reply, kind: 'text' });
       const delivered = await this.outbound.send(tenantId, conversationId, {
         kind: 'text',
         text: reply,

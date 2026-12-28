@@ -13,6 +13,7 @@ import { otpReply } from '../verification/otp-replies';
 import { MediaService } from '../media/media.service';
 import { WebchatService } from '../webchat/webchat.service';
 import { detectLanguageFromText } from '@drscent/ai';
+import { remainingTypingMs, sleep, typingDelayMs } from '../whatsapp/human-pacing';
 
 @Injectable()
 export class InboundService {
@@ -154,19 +155,23 @@ export class InboundService {
         customer.preferredLanguage,
       );
 
+      // The address a presence/read update has to be sent to. A verified phone is the
+      // one that works: WAHA rejects a bare `@lid` target ("No LID for user").
+      const address = this.addressFor(customer, msg.chatId);
+
       // ---- voice notes and images become text before anything else reads them ----
       // Done after the conversation exists so the "could not understand" reply has an
       // address to go to. The original type is kept, so the answer can mirror the medium.
       const understood = await this.understandMedia(msg, session.externalId);
       if (understood.failed) {
-        await this.whatsapp
-          .sendToConversation({
-            tenantId: session.tenantId,
-            conversationId: conversation.id,
-            text: otpReply(understood.kind === 'AUDIO' ? 'audio_unclear' : 'image_unclear', customer.preferredLanguage === 'en' ? 'en' : 'ar'),
-            senderType: 'AI',
-          })
-          .catch((err: unknown) => this.logger.error(`Unclear-media reply failed: ${err instanceof Error ? err.message : err}`));
+        await this.markSendingRead(session.externalId, address, msg.externalId);
+        await this.sendPacedReply({
+          sessionExternalId: session.externalId,
+          address,
+          tenantId: session.tenantId,
+          conversationId: conversation.id,
+          text: otpReply(understood.kind === 'AUDIO' ? 'audio_unclear' : 'image_unclear', customer.preferredLanguage === 'en' ? 'en' : 'ar'),
+        }).catch((err: unknown) => this.logger.error(`Unclear-media reply failed: ${err instanceof Error ? err.message : err}`));
         await this.mark(event.id, 'PROCESSED');
         return;
       }
@@ -243,10 +248,6 @@ export class InboundService {
         message: msg,
       });
 
-      // The address a presence/read update has to be sent to. A verified phone is the
-      // one that works: WAHA rejects a bare `@lid` target ("No LID for user").
-      const address = this.addressFor(customer, msg.chatId);
-
       // Blue ticks as soon as the message is ours, so the customer sees it was received
       // while the model is still composing. Cosmetic: a failure must never lose a message.
       await this.markSendingRead(session.externalId, address, msg.externalId);
@@ -263,16 +264,15 @@ export class InboundService {
       const otpText = await this.handleVerificationMessage(session.tenantId, conversation.id, customer, msg.text);
       if (otpText) {
         const language = this.replyLanguage(msg.text, customer.preferredLanguage);
-        await this.whatsapp
-          .sendToConversation({
-            tenantId: session.tenantId,
-            conversationId: conversation.id,
-            text: otpText,
-            senderType: 'AI',
-          })
-          .catch((err: unknown) =>
-            this.logger.error(`OTP reply failed: ${err instanceof Error ? err.message : err}`),
-          );
+        await this.sendPacedReply({
+          sessionExternalId: session.externalId,
+          address,
+          tenantId: session.tenantId,
+          conversationId: conversation.id,
+          text: otpText,
+        }).catch((err: unknown) =>
+          this.logger.error(`OTP reply failed: ${err instanceof Error ? err.message : err}`),
+        );
         await this.mark(event.id, 'PROCESSED');
         this.logger.log(`OTP flow handled for conversation ${conversation.id} (${language}) - agent skipped`);
         return;
@@ -283,16 +283,15 @@ export class InboundService {
       // must never invent an address or claim that a code went out.
       if (looksLikeEmailAttempt(msg.text)) {
         const language = this.replyLanguage(msg.text, customer.preferredLanguage);
-        await this.whatsapp
-          .sendToConversation({
-            tenantId: session.tenantId,
-            conversationId: conversation.id,
-            text: otpReply('need_email', language),
-            senderType: 'AI',
-          })
-          .catch((err: unknown) =>
-            this.logger.error(`Email clarification failed: ${err instanceof Error ? err.message : err}`),
-          );
+        await this.sendPacedReply({
+          sessionExternalId: session.externalId,
+          address,
+          tenantId: session.tenantId,
+          conversationId: conversation.id,
+          text: otpReply('need_email', language),
+        }).catch((err: unknown) =>
+          this.logger.error(`Email clarification failed: ${err instanceof Error ? err.message : err}`),
+        );
         await this.mark(event.id, 'PROCESSED');
         this.logger.log(
           `Email-shaped message from ${customer.id} could not be parsed - asked for a typed address (${language})`,
@@ -345,17 +344,32 @@ export class InboundService {
       if (this.config.agentAutoReplyEnabled && appended.created && aiMayAnswer) {
         // "typing..." while the agent composes: without it the customer sits in silence
         // for the length of two model calls and reads it as a dead number.
-        const typing = await this.beginTyping(session.externalId, address);
+        const typingStartedAt = Date.now();
+        let typing = await this.beginTyping(session.externalId, address);
         try {
           const outcome = await this.agents.replyTo(session.tenantId, conversation.id, {
             send: true,
             asVoice: replyAsVoice,
+            // WAHA compliance order: seen -> typing -> wait (scaled to the reply, random)
+            // -> stop typing -> send. The wait runs here, after composing, so the bubble
+            // has been visible for the humanized interval; "paused" always precedes
+            // the message leaving.
+            beforeSend: async (draft) => {
+              const target = typingDelayMs(draft.text, this.typingOptions());
+              const wait = remainingTypingMs(target, Date.now() - typingStartedAt);
+              if (wait > 0) await sleep(wait);
+              if (typing) {
+                await this.endTyping(session.externalId, address);
+                typing = false;
+              }
+            },
           });
           this.logger.log(`Auto-reply sent for conversation ${conversation.id}: ${outcome.decision}/${outcome.intent}`);
         } catch (err) {
           // A failed auto-reply must never lose the inbound message (already stored).
           this.logger.error(`Auto-reply failed for conversation ${conversation.id}: ${err instanceof Error ? err.message : err}`);
         } finally {
+          // Only when nothing was sent (escalation, error): clear a bubble left on.
           if (typing) await this.endTyping(session.externalId, address);
         }
       }
@@ -473,6 +487,42 @@ export class InboundService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Sends a deterministic reply (OTP copy, clarification, unclear media) through the same
+   * WAHA order as the agent path: typing -> humanized wait -> stop typing -> send.
+   * The read receipt was already sent when the inbound message was stored.
+   */
+  private async sendPacedReply(input: {
+    sessionExternalId: string;
+    address: string;
+    tenantId: string;
+    conversationId: string;
+    text: string;
+  }): Promise<void> {
+    const typing = await this.beginTyping(input.sessionExternalId, input.address);
+    try {
+      await sleep(typingDelayMs(input.text, this.typingOptions()));
+    } finally {
+      if (typing) await this.endTyping(input.sessionExternalId, input.address);
+    }
+    await this.whatsapp.sendToConversation({
+      tenantId: input.tenantId,
+      conversationId: input.conversationId,
+      text: input.text,
+      senderType: 'AI',
+    });
+  }
+
+  /** Typing delay bounds from configuration (rule 4: length-scaled, random, capped). */
+  private typingOptions(): { minMs: number; maxMs: number; charsPerSecond: number; jitter: number } {
+    return {
+      minMs: this.config.typingMinMs,
+      maxMs: this.config.typingMaxMs,
+      charsPerSecond: this.config.typingCharsPerSecond,
+      jitter: this.config.typingJitter,
+    };
   }
 
   /** Asks the provider for WhatsApp's LID -> phone mapping; null when unavailable. */

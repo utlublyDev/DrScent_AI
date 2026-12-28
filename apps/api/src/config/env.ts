@@ -78,6 +78,14 @@ export const envSchema = z.object({
    */
   AGENT_TYPING_INDICATOR: boolEnv(true),
   /**
+   * Human pacing (compliance rule 4): the "typing..." bubble is held for a delay scaled
+   * to the reply length, with randomness, and cleared BEFORE the message is sent.
+   */
+  WHATSAPP_TYPING_MIN_MS: z.coerce.number().int().min(0).max(30_000).default(800),
+  WHATSAPP_TYPING_MAX_MS: z.coerce.number().int().min(0).max(60_000).default(7000),
+  WHATSAPP_TYPING_CHARS_PER_SECOND: z.coerce.number().min(1).max(200).default(20),
+  WHATSAPP_TYPING_JITTER: z.coerce.number().min(0).max(1).default(0.3),
+  /**
    * How often to refresh the account's "online" presence. WhatsApp expires presence
    * when the linked device goes idle, so it is a heartbeat, not a one-off. 0 disables.
    */

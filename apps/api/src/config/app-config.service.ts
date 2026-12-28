@@ -102,6 +102,18 @@ export class AppConfig {
   get agentTypingIndicator(): boolean {
     return this.config.get('AGENT_TYPING_INDICATOR', { infer: true });
   }
+  get typingMinMs(): number {
+    return this.config.get('WHATSAPP_TYPING_MIN_MS', { infer: true });
+  }
+  get typingMaxMs(): number {
+    return this.config.get('WHATSAPP_TYPING_MAX_MS', { infer: true });
+  }
+  get typingCharsPerSecond(): number {
+    return this.config.get('WHATSAPP_TYPING_CHARS_PER_SECOND', { infer: true });
+  }
+  get typingJitter(): number {
+    return this.config.get('WHATSAPP_TYPING_JITTER', { infer: true });
+  }
   get presenceHeartbeatSeconds(): number {
     return this.config.get('WHATSAPP_PRESENCE_HEARTBEAT_SECONDS', { infer: true });
   }
