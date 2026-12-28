@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { productQuery, englishHintsForArabic } from '@drscent/ai';
 import type { KnowledgeCitation, KnowledgeSearchResult, KnowledgeTools } from '@drscent/ai';
 import { AppConfig } from '../../config/app-config.service';
+import { correctQueryTypos, entityTokensForLocale, latinTokens } from './knowledge-query';
 
 /**
  * Phase 16 - knowledge retrieval for the agent.
@@ -39,12 +40,15 @@ export class KnowledgeService implements KnowledgeTools {
   }
 
   async knowledgeSearch(input: { query: string; locale: string; tenantId: string; productHandle?: string | null }): Promise<KnowledgeSearchResult> {
-    const query = (input.query ?? '').trim();
+    const asked = (input.query ?? '').trim();
+    // WhatsApp phrasing is short and typo-prone ("dr big covrage"): correct the spec words
+    // before the lexical gates look at them. The journal keeps the customer's own wording.
+    const query = correctQueryTypos(asked);
     const locale = input.locale === 'ar' ? 'ar' : 'en';
     const topK = this.config.knowledgeTopK;
     const threshold = this.config.knowledgeMinScore;
     const base: KnowledgeSearchResult = {
-      query,
+      query: asked,
       locale,
       localeUsed: locale,
       fallbackToEnglish: false,
@@ -67,7 +71,9 @@ export class KnowledgeService implements KnowledgeTools {
       if (locale === 'ar') {
         const hints = englishHintsForArabic(query);
         const catalogue = productQuery(query) ?? '';
-        const enQuery = [query, hints, catalogue].filter(Boolean).join(' ');
+        // Drop the Arabic words from the English query: an English corpus has no Arabic
+        // tokens, so leaving them in only made the unknown-entity gate reject every hit.
+        const enQuery = [hints, catalogue, ...latinTokens(query)].filter(Boolean).join(' ');
         const second = await this.searchLocale(collection, enQuery, 'en', input.productHandle ?? null, topK, threshold);
         if (second.chunks.length > 0) {
           return { ...base, localeUsed: 'en', fallbackToEnglish: true, chunks: second.chunks, empty: false };
@@ -97,7 +103,10 @@ export class KnowledgeService implements KnowledgeTools {
     // tenant's corpus (e.g. a fabricated model "Orbital Zero", a fragrance "Zephyr"), no chunk
     // can be evidence for it -> return no facts and let the agent ask instead of guessing.
     const qTokens = tokenize(query);
-    const entityTokens = qTokens.filter((t) => !isLowSignal(t));
+    const entityTokens = entityTokensForLocale(
+      qTokens.filter((t) => !isLowSignal(t)),
+      locale === 'ar' ? 'ar' : 'en',
+    );
     if (entityTokens.length > 0) {
       const unknown = entityTokens.filter((t) => !knownInCorpus(corpus.df, t));
       if (unknown.length > 0) {
@@ -326,7 +335,9 @@ const ASPECT_WORDS = new Set([
   'يغطي', 'تغطي', 'يغطى', 'تغطى', 'تشتغل', 'يعمل', 'تعمل', 'يجي', 'يجيك',
   'استخدم', 'استعمل', 'تستخدم', 'استخدام', 'استعمال', 'طريقه', 'طريقة',
   'specifications', 'specification', 'use', 'how', 'work', 'works', 'long', 'last', 'often',
-  'many', 'much', 'تغطيه', 'تغطية', 'التغطيه', 'التغطية', 'ضمان', 'الضمان', 'كفاله', 'كفالة',
+  'many', 'much', 'fill', 'install', 'installation', 'voltage', 'volt', 'volts', 'watt', 'watts',
+  'wattage', 'plug', 'adapter', 'adaptor', 'charging', 'rechargeable', 'power', 'usb', 'cord',
+  'تغطيه', 'تغطية', 'التغطيه', 'التغطية', 'ضمان', 'الضمان', 'كفاله', 'كفالة',
   'سعه', 'سعة', 'السعه', 'السعة', 'بطاريه', 'بطارية', 'البطاريه', 'البطارية', 'صيانه', 'صيانة',
   'الصيانه', 'الصيانة', 'تنظيف', 'التنظيف', 'مكونات', 'المكونات', 'الفرق', 'فرق', 'مقارنه',
   'مقارنة', 'مواصفات', 'ابعاد', 'الأبعاد', 'وزن', 'الوزن', 'خامه', 'خامة', 'ضجيج', 'صوت',
