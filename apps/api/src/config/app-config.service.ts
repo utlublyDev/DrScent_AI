@@ -114,6 +114,30 @@ export class AppConfig {
   get typingJitter(): number {
     return this.config.get('WHATSAPP_TYPING_JITTER', { infer: true });
   }
+  get maxPerContactPerHour(): number {
+    return this.config.get('WHATSAPP_MAX_PER_CONTACT_PER_HOUR', { infer: true });
+  }
+  get maxGlobalPerMinute(): number {
+    return this.config.get('WHATSAPP_MAX_GLOBAL_PER_MINUTE', { infer: true });
+  }
+  get quietHoursEnabled(): boolean {
+    return this.config.get('WHATSAPP_QUIET_HOURS_ENABLED', { infer: true });
+  }
+  get quietHoursStartHour(): number {
+    return this.config.get('WHATSAPP_QUIET_HOURS_START_HOUR', { infer: true });
+  }
+  get quietHoursEndHour(): number {
+    return this.config.get('WHATSAPP_QUIET_HOURS_END_HOUR', { infer: true });
+  }
+  get replyWindowSeconds(): number {
+    return this.config.get('WHATSAPP_REPLY_WINDOW_SECONDS', { infer: true });
+  }
+  get batchSize(): number {
+    return this.config.get('WHATSAPP_BATCH_SIZE', { infer: true });
+  }
+  get batchPauseSeconds(): number {
+    return this.config.get('WHATSAPP_BATCH_PAUSE_SECONDS', { infer: true });
+  }
   get presenceHeartbeatSeconds(): number {
     return this.config.get('WHATSAPP_PRESENCE_HEARTBEAT_SECONDS', { infer: true });
   }

@@ -86,6 +86,19 @@ export const envSchema = z.object({
   WHATSAPP_TYPING_CHARS_PER_SECOND: z.coerce.number().min(1).max(200).default(20),
   WHATSAPP_TYPING_JITTER: z.coerce.number().min(0).max(1).default(0.3),
   /**
+   * Outbound caps (compliance rule 4): per contact per hour, globally per minute, and a
+   * pause after every batch. Quiet hours use the tenant's timezone; a direct reply to an
+   * inbound message within WHATSAPP_REPLY_WINDOW_SECONDS is still allowed.
+   */
+  WHATSAPP_MAX_PER_CONTACT_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(6),
+  WHATSAPP_MAX_GLOBAL_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(10),
+  WHATSAPP_QUIET_HOURS_ENABLED: boolEnv(true),
+  WHATSAPP_QUIET_HOURS_START_HOUR: z.coerce.number().int().min(0).max(23).default(23),
+  WHATSAPP_QUIET_HOURS_END_HOUR: z.coerce.number().int().min(0).max(23).default(7),
+  WHATSAPP_REPLY_WINDOW_SECONDS: z.coerce.number().int().min(0).max(86_400).default(180),
+  WHATSAPP_BATCH_SIZE: z.coerce.number().int().min(1).max(10_000).default(10),
+  WHATSAPP_BATCH_PAUSE_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
+  /**
    * How often to refresh the account's "online" presence. WhatsApp expires presence
    * when the linked device goes idle, so it is a heartbeat, not a one-off. 0 disables.
    */
