@@ -64,3 +64,9 @@ test('Arabic queries get deterministic English hints for the fallback search', (
   assert.match(englishHintsForArabic('وش مكونات معطر الأقمشة؟'), /ingredients/);
   assert.match(englishHintsForArabic('كيف أنظف الجهاز؟'), /cleaning|how to use/);
 });
+
+test('Arabic WhatsApp phrasings get the right English fallback hints (Phase 16B)', () => {
+  assert.match(englishHintsForArabic('وش يغطي جهاز DR BIG؟'), /coverage/);
+  assert.match(englishHintsForArabic('كيف اعبي الزيت؟'), /refill/);
+  assert.match(englishHintsForArabic('هل تشتغل على كهربا؟'), /voltage/);
+});

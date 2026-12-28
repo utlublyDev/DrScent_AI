@@ -138,3 +138,46 @@ test('Arabic nouns reach the English catalogue, plurals are singularised', () =>
   assert.equal(productQuery('show me your diffusers'), 'diffuser');
   assert.equal(productQuery('هل عندكم زيوت عطرية؟'), 'aroma oil');
 });
+
+/**
+ * Phase 16B — measured on real WhatsApp threads: short, dialect and misspelled phrasings
+ * were falling through to `answer` (model without data -> "let me connect you to a colleague")
+ * or being mis-routed to the delivery policy.
+ */
+test('Phase 16B: "how long" alone is never a delivery question', () => {
+  assert.equal(planTurn(request('how long warranty')).action, 'knowledge');
+  assert.equal(planTurn(request('how long warranty')).policyTopic, undefined);
+  assert.equal(planTurn(request('how long does the battery last')).action, 'knowledge');
+  assert.equal(planTurn(request('how long does the battery last')).policyTopic, undefined);
+  // real delivery questions still land on the policy answer - including Gulf dialect
+  assert.equal(planTurn(request('How long does delivery take to Dubai?')).policyTopic, 'delivery');
+  assert.equal(planTurn(request('هل تقدرو توصلو لقطر')).policyTopic, 'delivery');
+});
+
+test('Phase 16B: typo and Arabic coverage questions reach knowledge_search', () => {
+  assert.equal(planTurn(request('dr big covrage')).action, 'knowledge');
+  assert.equal(planTurn(request('dr big covrage')).knowledgeQuery, 'dr big covrage');
+  assert.equal(planTurn(request('وش يغطي DR BIG')).action, 'knowledge');
+  assert.equal(planTurn(request('does it work on 220v')).action, 'knowledge');
+  assert.equal(planTurn(request('كم فولت للجهاز؟')).action, 'knowledge');
+});
+
+test('Phase 16B: generic discovery with no product noun goes to the product list', () => {
+  for (const q of [
+    'What products you have for my gym',
+    'What collection you have',
+    'What your selling',
+    'انت اقترح لي من الي عندكم',
+    'وش عندكم',
+  ]) {
+    const plan = planTurn(request(q));
+    assert.equal(plan.action, 'best_sellers', q);
+    assert.equal(plan.reason, 'pattern:discovery', q);
+  }
+});
+
+test('Phase 16B: "I want device" is a diffuser lookup, not a hand-off', () => {
+  const plan = planTurn(request('I want device'));
+  assert.equal(plan.action, 'product');
+  assert.equal(plan.searchQuery, 'diffuser');
+});

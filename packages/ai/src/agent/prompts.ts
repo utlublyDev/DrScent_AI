@@ -170,13 +170,23 @@ export function buildAnswerPromptWithFacts(
  );
  }
  lines.push(
-   `The product titles above are English catalogue labels. Write each product name in ${languageLabel} (a natural translation - never paste the English title). Quote the amount exactly as written; write the currency in ${languageLabel} (e.g. AED is "درهم" in Arabic, "AED" in English). If several products are listed, name them briefly in ${languageLabel} and let the customer pick. Never invent a size, note, or discount that is not listed.`,
+   `The product titles above are English catalogue labels. Write each product name in ${languageLabel} (a natural translation - never paste the English title). Quote the amount exactly as written; write the currency in ${languageLabel} (e.g. AED is "درهم" in Arabic, "AED" in English). ` +
+     (request.channel === 'WEB'
+       ? `If several products are listed, name them briefly in ${languageLabel} and let the customer pick. The cards on screen already show the price, image and sizes, so do not read out every field.`
+       : // WhatsApp has no product cards - the text IS the answer. "Name them briefly" left
+         // customers with names and no prices (Phase 16B: cards/chips stripping = thin text).
+         `There are no product cards on WhatsApp - the customer sees only your text. For each product you name (at most 3, or 4 when they are cheap variants of one product), give its name in ${languageLabel}, its price exactly as written, its size/variant when listed and whether it is in stock, in natural sentences, then ask which one they want.`) +
+     ` Never invent a size, note, or discount that is not listed.`,
  );
  if (facts.note) {
    // Phase 14: best sellers / offers carry one honest line the reply must respect
    // ("no promotion is running, these are the best sellers") - or a hard stop when the
    // store has no ranking at all.
-   lines.push(`IMPORTANT: ${facts.note}`);
+   lines.push(
+     request.channel === 'WEB'
+       ? `IMPORTANT: ${facts.note}`
+       : `IMPORTANT: ${facts.note} WhatsApp has no product cards, so name up to 3 products with their price, size and stock in the text.`,
+   );
  }
  if (facts.interpretedAs) {
    // The customer's word did not exist in the catalogue and was matched phonetically. Say the

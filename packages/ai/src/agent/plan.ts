@@ -89,7 +89,7 @@ const AR_PRODUCT_TERMS: Array<[RegExp, string]> = [
 ];
 
 const EN_PRODUCT_HINTS =
-  /\b(diffuser|diffusers|spray|sprays|oil|oils|perfume|perfumes|candle|candles|gift|gifts|oud|bakhoor|incense|air freshener|soap|fabric|aroma|scent|scented)\b/;
+  /\b(diffuser|diffusers|spray|sprays|oil|oils|perfume|perfumes|candle|candles|gift|gifts|oud|bakhoor|incense|air freshener|soap|fabric|aroma|scent|scented|device|devices|machine|machines)\b/;
 
 const AR_PRODUCT_HINTS =
   /(جهاز|تعطير|بخاخ|زيت|عطر|شمعه|هديه|بخور|صابون|معطر|عود|اقمشه|عطور|شموع|هدايا|زيوت)/;
@@ -103,6 +103,11 @@ const QUERY_STOPWORDS = new Set([
   'tell', 'recommend', 'suggest', 'best', 'good', 'which', 'what', 'whats', 'that', 'this',
   'you', 'about', 'one', 'ones', 'it', 'its', 'at', 'by', 'from', 'more', 'most', 'very',
   'living', 'room', 'bedroom', 'house', 'home', 'office', 'car', 'small', 'big', 'large',
+  // Places a shopper names ("for my gym") are not catalogue words; nor are generic
+  // "products / collection" words in a discovery question ("what products you have").
+  'gym', 'kitchen', 'bathroom', 'shop', 'store', 'hotel', 'restaurant', 'spa', 'salon',
+  'product', 'products', 'collection', 'collections', 'item', 'items', 'range', 'ranges',
+  'catalogue', 'catalog', 'thing', 'things', 'stuff', 'sell', 'selling', 'sells', 'offer', 'offers',
   // Phase 16: spec/knowledge words never belong in a Medusa catalogue query.
   'warranty', 'guarantee', 'coverage', 'cover', 'covers', 'covering', 'square', 'meter',
   'meters', 'metre', 'metres', 'capacity', 'battery', 'noise', 'decibel', 'decibels',
@@ -140,11 +145,21 @@ export function productQuery(message: string): string | undefined {
   const englishWords = text
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => /[a-z]/.test(w) && w.length >= 3 && !QUERY_STOPWORDS.has(w))
-    .map(singularize);
+    .map(singularize)
+    // "I want device" / "a machine for my salon": in this shop a device/machine is a diffuser.
+    .map((w) => (EN_PRODUCT_TERMS[w] ?? w));
   const words = [...new Set([...mapped, ...englishWords])].slice(0, 4);
   if (words.length === 0) return undefined;
   return words.join(' ').trim();
 }
+
+/** English shopping words -> the catalogue noun the store actually uses. */
+const EN_PRODUCT_TERMS: Record<string, string> = {
+  device: 'diffuser',
+  devices: 'diffuser',
+  machine: 'diffuser',
+  machines: 'diffuser',
+};
 
 const HUMAN_REQUEST = [
   /\b(talk|speak|chat)\s+(to|with)\s+(a\s+|an\s+)?(human|person|agent|advisor|adviser|representative|staff|someone|somebody)\b/,
@@ -205,9 +220,13 @@ const POLICY: Array<{ topic: PolicyTopic; re: RegExp[] }> = [
   {
     topic: 'delivery',
     re: [
-      /\b(delivery|deliver|shipping|ship|dispatch|dispatch\s+time|how\s+long)\b/,
+      // NOTE: a bare "how long" is NOT delivery - "how long does the battery last" and
+      // "how long warranty" were answered with the delivery fee because of it (measured
+      // Phase 16B). Delivery is only delivery when a delivery/shipping word is present.
+      /\b(delivery|deliver|delivers|delivering|shipping|ship|ships|dispatch|dispatch\s+time|delivery\s+time|how\s+long\s+(?:does|do|will|would)\s+(?:it\s+)?(?:take\s+)?to\s+(?:deliver|ship|arrive)|how\s+long\s+to\s+(?:deliver|ship|arrive))\b/,
       /\b(express|standard)\s+(delivery|shipping)\b/,
-      /(التوصيل|توصيل|الشحن|شحن|كم\s+يوم|مده\s+التوصيل|يوصل|يوصلني)/,
+      // Gulf-dialect WhatsApp phrasing: "توصلو", "تشحنون", "توصيلكم".
+      /(التوصيل|توصيل|الشحن|شحن|كم\s+يوم|مده\s+التوصيل|يوصل|يوصلني|توصلو|توصلون|توصلكم|توصيلكم|تشحنون|تشحنوا|تقدرو\s+توصلو|هل\s+توصلون)/,
     ],
   },
 ];
@@ -229,29 +248,55 @@ const PRODUCT_HINT = [
  */
 const KNOWLEDGE_HINTS: RegExp[] = [
   /\b(warranty|guarantee|guaranteed|after[-\s]?sales|spare\s*parts?)\b/,
-  /\b(coverage|cover(?:s|ing)?\s+(?:an?\s+)?(?:area|space|room|how\s+many|how\s+much|\d+)|square\s*met(?:er|re)s?|sqm|sq\.?\s*m\b|how\s+many\s+(?:square|sq\.?\s*m|met(?:er|re)s?))\b/,
+  // coverage, including the common misspellings WhatsApp shoppers type
+  /\b(coverage|covrage|coverge|cverage|covreage|covarge|covering|square\s*met(?:er|re)s?|sqm|sq\.?\s*m\b|how\s+many\s+(?:square|sq\.?\s*m|met(?:er|re)s?)|how\s+much\s+(?:area|space)|area\s+covered)\b/,
   /\b(capacity|sizes?|bottle\s+sizes?|how\s+many\s+(?:ml|millilit(?:er|re)s?|lit(?:er|re)s?))\b/,
   /\b(how\s+(?:do|to)\s+(?:i\s+|you\s+)?(?:use|install|refill|fill|recharge|charge|clean|maintain|replace|set\s*up|change\s+the))\b/,
   /\b(how\s+often\s+(?:do|should|to)\s+(?:i\s+)?(?:replace|refill|clean|change))\b/,
   /\b(maintenance|cleaning|care\s+guide|filter|nozzle|atomizer|refillable|replacement\s+(?:filter|nozzle|bottle))\b/,
   /\b(ingredients?|fragrance\s+notes?|scent\s+notes?|top\s+notes?|base\s+notes?|contains?|made\s+(?:of|from)|material)\b/,
   /\b(dimensions?|weight|specs?|specifications?|noise\s*level|decibels?|db\b|battery\s+(?:life|last|capacity)|how\s+long\s+does\s+(?:it|the\s+(?:battery|charge|bottle|oil|refill|device))\s+last)\b/,
+  // Electrical spec: "does it work on 220v", "what plug", "wattage" - a spec, not a policy.
+  /\b(voltage|volts?|(?:110|220|240)\s?v(?:\b|olts?)|wattage|watts?|power\s+(?:rating|consumption|source)|plug\s*(?:type)?|usb\s*(?:cable|port|charger)?|adapter|adaptor|car\s+charger|rechargeable|battery|charging)\b/,
   /\b(difference\s+between|compare|comparison|versus|vs\.?|better\s+than|which\s+(?:one\s+)?is\s+better)\b/,
   /\b(what\s+does\s+it\s+(?:cover|fit)|how\s+long\s+(?:does|will)\s+(?:a|the)\s+(?:refill|bottle|oil)\s+last)\b/,
 ];
 const KNOWLEDGE_HINTS_AR: RegExp[] = [
   /(الضمان|ضمان|كفاله|كفالة)/,
-  /(التغطيه|التغطية|مساحه|المساحه|كم\s+متر|متر\s+مربع)/,
+  /(التغطيه|التغطية|مساحه|المساحه|كم\s+متر|متر\s+مربع|يغطي|تغطي|يغطى|تغطى|غطي)/,
   /(السعه|السعة|سعه|سعة|قاروره|قارورة|كم\s+مل|كم\s+لتر|احجام|أحجام|حجم|عيار|مقاسات|مقاس|موزع|موزعات)/,
-  /(طريقه\s+الاستخدام|طريقة\s+الاستخدام|كيف\s+(?:استخدم|اشغل|اركب|أركب|اعبي|أعبّي|اشحن|اغير|أغير|انظف|أنظف))/,
+  /(طريقه\s+الاستخدام|طريقة\s+الاستخدام|كيف\s+(?:استخدم|اشغل|اركب|أركب|اعبي|أعبي|أعبّي|اشحن|اغير|أغير|انظف|أنظف))/,
   /(الصيانه|الصيانة|صيانه|صيانة|التنظيف|تنظيف|فلتر|رشاش|فوهه)/,
   /(المكونات|مكونات|نوتات|خامه|الخامه|مصنوع\s+من)/,
   /(مواصفات|الابعاد|ابعاد|الوزن|وزن\s+الجهاز|بطاريه|بطارية|كم\s+تدوم|كم\s+تشتغل|كم\s+ساعه\s+تشتغل|ضجيج|ديسيبل)/,
+  // electrical spec in Arabic: voltage, watts, charger
+  /(فولت|الفولت|كهربا|كهرباء|واط|الواط|220|110|شاحن|الشاحن|تشاحن|يشحن|تشتغل\s+على\s+كهربا)/,
   /(الفرق\s+بين|الفرق|مقارنه|مقارنة|افضل\s+من|أفضل\s+من|وش\s+الفرق|ايش\s+الفرق)/,
   /(كم\s+مده\s+تعبئه|كل\s+كم\s+يوم\s+اعبي|كل\s+كم\s+مده\s+يتغير|متى\s+اغير|متى\s+أغير)/,
 ];
 
 const GREETING = /^(hi|hello|hey|good\s+(morning|afternoon|evening)|السلام\s+عليكم|مرحبا|هلا|اهلا|أهلا|صباح\s+الخير|مساء\s+الخير)\b/;
+
+/**
+ * Generic "what do you have?" discovery, the way WhatsApp shoppers actually ask it
+ * ("What products you have for my gym", "What collection you have", "What your selling",
+ * "انت اقترح لي من الي عندكم"). These have no product noun, so the catalogue lookup cannot
+ * serve them by query - the store's own best-seller/products list can, with real prices.
+ * Only used when the message names no product at all (productQuery returns undefined).
+ */
+const DISCOVERY_EN = [
+  /\b(what|which)\s+(products?|collections?|items?|ranges?|catalogue|catalog|brands?)\b/,
+  /\b(what|which)\s+(do\s+you\s+(have|sell|offer|stock)|you\s+(have|sell|got))\b/,
+  /\b(show|list|tell)\s+me\s+(all\s+)?(your\s+|the\s+)?(products?|collections?|range|catalogue|catalog|what\s+you\s+(have|sell))\b/,
+  /\bwhat('?s| is| are)?\s+(your|you)\s+selling\b/,
+  /\bwhat\s+your\s+selling\b/,
+  /\bwhat\s+do\s+(you|u)\s+sell\b/,
+];
+const DISCOVERY_AR = [
+  /(وش|ايش|أيش|شنو|وشو)\s+(عندكم|عندك|تبيعون|تبيعوا|تقدمون)\s*(من|شي|اشياء|أشياء|منتجات|العروض)?\s*[؟?]*$/,
+  /(اقترح|اقترحي|انصحني|انصحيني)\s+لي/,
+  /(وش|ايش|أيش|شنو)\s+(المنتجات|منتجاتكم|تشكيلتكم|مجموعتكم|عروضكم)/,
+];
 
 /**
  * A city named in the message -> the market whose shipping options and payment methods
@@ -356,6 +401,16 @@ export function planTurn(request: AgentRequest): TurnPlan {
     return { action: 'offers', intent: 'product_question', reason: 'pattern:offers' };
   }
 
+  // Generic "what do you have?" discovery with no product named: the store's real product
+  // list answers it (Phase 16B). Skipped when the message names a product - then the
+  // catalogue lookup below is the right tool.
+  // (checked AFTER knowledge so "what products cover 800 square meters" stays a spec question)
+  if (anyMatch(DISCOVERY_EN, text) || anyMatch(DISCOVERY_AR, text)) {
+    if (!productQuery(request.message)) {
+      return { action: 'best_sellers', intent: 'product_question', reason: 'pattern:discovery' };
+    }
+  }
+
   // Orders before policy: "when will my order arrive" is an order question, not delivery info.
   if (anyMatch(ORDER_STATUS, text)) {
     return { action: 'order', intent: 'order_status', reason: 'pattern:order_status' };
@@ -380,7 +435,16 @@ export function planTurn(request: AgentRequest): TurnPlan {
   // tools run and the facts are merged.
   if (anyMatch(KNOWLEDGE_HINTS, text) || anyMatch(KNOWLEDGE_HINTS_AR, text)) {
     const productQueryText = productQuery(request.message);
-    const alsoProduct = Boolean(productQueryText) && anyMatch(PRODUCT_HINT, text);
+    // "device"/"machine" are only a shopping word when the customer names no real product
+    // noun ("I want device"); in a warranty question ("your devices") they mean the product
+    // family, so the lookup stays knowledge-only (Phase 16B).
+    const namesRealProduct = /\b(diffuser|diffusers|spray|sprays|oil|oils|perfume|perfumes|candle|candles|gift|gifts|oud|bakhoor|incense|soap|fabric|aroma|scent|scented)\b|(جهاز|تعطير|بخاخ|زيت|عطر|شمعه|هديه|بخور|صابون|معطر|عود)/i.test(
+      request.message,
+    );
+    const alsoProduct =
+      Boolean(productQueryText) &&
+      anyMatch(PRODUCT_HINT, text) &&
+      (productQueryText !== 'diffuser' || namesRealProduct);
     if (alsoProduct && productQueryText) {
       return {
         action: 'product',

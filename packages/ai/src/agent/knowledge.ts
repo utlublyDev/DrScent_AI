@@ -75,7 +75,7 @@ export function detectPolicyConflicts(
  */
 const AR_EN_HINTS: Array<[RegExp, string]> = [
   [/(ضمان|كفالة|كفاله)/, 'warranty guarantee'],
-  [/(تغطيه|تغطية|مساحه|المساحه|كم\s+متر|متر\s+مربع)/, 'coverage square meter'],
+  [/(تغطيه|تغطية|مساحه|المساحه|كم\s+متر|متر\s+مربع|يغطي|تغطي|يغطى|تغطى|غطي)/, 'coverage square meter'],
   [/(سعه|السعه|كم\s+مل|كم\s+لتر|حجم)/, 'capacity ml'],
   [/(صيانه|الصيانه)/, 'maintenance'],
   [/(تنظيف|التنظيف|غسيل|انظف|أنظف|نظف|نظافه|نظافة)/, 'cleaning how to use'],
@@ -86,8 +86,10 @@ const AR_EN_HINTS: Array<[RegExp, string]> = [
   [/(وزن|الوزن)/, 'weight'],
   [/(خامه|الخامه|مواد)/, 'material'],
   [/(ضجيج|صوت|ديسيبل)/, 'noise level'],
-  [/(استخدام|الاستخدام|طريقه|طريقة|تركيب|التركيب|تعبئه|تعبئة|ريفل)/, 'how to use install refill'],
+  [/(استخدام|الاستخدام|طريقه|طريقة|تركيب|التركيب|تعبئه|تعبئة|ريفل|اعبي|أعبي|أعبّي|نعبي|اشغل|تشغيل)/, 'how to use install refill'],
   [/(عمر|تدوم|كم\s+يوم|كم\s+ساعه|كم\s+ساعة)/, 'how long does it last'],
+  // Electrical spec in Arabic ("تشاشتغل على كهربا؟", "كم فولت؟")
+  [/(فولت|الفولت|كهربا|كهرباء|واط|الواط|شاحن|الشاحن|تشاحن|يشحن|220|110)/, 'voltage power plug watt'],
 ];
 
 export function englishHintsForArabic(query: string): string {
