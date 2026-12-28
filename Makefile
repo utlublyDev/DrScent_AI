@@ -117,6 +117,9 @@ verify-phase12: ## website channel: session, stream, handoff, OTP link, cross-ch
 verify-phase16: ## RAG knowledge layer: 20-question EN+AR proof (citations, policy, traps)
 	@python3 scripts/verify_phase16_knowledge.py /tmp/p16-knowledge.json
 
+verify-phase16b: ## WhatsApp RAG: 20-question EN+AR proof via simulated inbound (dry run, no sends)
+	@python3 scripts/verify_phase16b_whatsapp.py /tmp/p16b-whatsapp.json
+
 ingest: ## crawl dr-scent.com + catalog PDF -> chunks -> Qdrant (idempotent; resumable)
 	@python3 scripts/ingest_knowledge.py
 
