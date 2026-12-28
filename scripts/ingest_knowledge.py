@@ -301,13 +301,20 @@ def crawl_site(crawler: PoliteCrawler, limit: int | None = None) -> dict:
         url = entry["url"]
         lastmod = entry["lastmod"]
         prev = index.get(url)
-        if prev and lastmod and prev.get("lastmod") == lastmod and os.path.exists(os.path.join(RAW_SITE, prev["file"])):
-            stats["skipped_unchanged"] += 1
-            continue
         # A URL that failed on the same lastmod (redirect loop, 403, 5xx) is not retried every
-        # run: the failure is recorded once and reported. A changed lastmod retries it.
+        # run: the failure is recorded once and reported (the record has no "file"). Check it
+        # BEFORE the unchanged check, which needs a snapshot file. A changed lastmod retries it.
         if prev and prev.get("error") and lastmod and prev.get("lastmod") == lastmod:
             stats["failed"] += 1
+            continue
+        if (
+            prev
+            and prev.get("file")
+            and lastmod
+            and prev.get("lastmod") == lastmod
+            and os.path.exists(os.path.join(RAW_SITE, prev["file"]))
+        ):
+            stats["skipped_unchanged"] += 1
             continue
         try:
             res = crawler.get(url)
@@ -338,28 +345,42 @@ def crawl_site(crawler: PoliteCrawler, limit: int | None = None) -> dict:
             print(f"[crawl {i}/{len(entries)}] FAIL {getattr(res, 'status_code', 'blocked')} {url}")
             continue
         res.encoding = res.encoding or "utf-8"
-        extracted = extract_html(res.text, url)
-        chash = sha256(extracted["title"] + "\n" + extracted["text"])
-        file_id = hashlib.sha1(url.encode()).hexdigest()
-        snap_file = f"html/{file_id}.json"
-        # raw snapshot (gzipped html + extracted text + url + fetched_at + hash)
-        with gzip.open(os.path.join(RAW_SITE, snap_file), "wt", encoding="utf-8") as fh:
-            json.dump(
-                {
-                    "url": url,
-                    "locale": locale_of(url),
-                    "kind": site_kind(url),
-                    "lastmod": lastmod,
-                    "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    "content_hash": chash,
-                    "title": extracted["title"],
-                    "meta": extracted["meta"],
-                    "text": extracted["text"],
-                    "html": res.text,
-                },
-                fh,
-                ensure_ascii=False,
-            )
+        try:
+            extracted = extract_html(res.text, url)
+            chash = sha256(extracted["title"] + "\n" + extracted["text"])
+            file_id = hashlib.sha1(url.encode()).hexdigest()
+            snap_file = f"html/{file_id}.json"
+            # raw snapshot (gzipped html + extracted text + url + fetched_at + hash)
+            with gzip.open(os.path.join(RAW_SITE, snap_file), "wt", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "url": url,
+                        "locale": locale_of(url),
+                        "kind": site_kind(url),
+                        "lastmod": lastmod,
+                        "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "content_hash": chash,
+                        "title": extracted["title"],
+                        "meta": extracted["meta"],
+                        "text": extracted["text"],
+                        "html": res.text,
+                    },
+                    fh,
+                    ensure_ascii=False,
+                )
+        except Exception as err:  # one unparseable page must not abort a 400-page crawl
+            stats["failed"] += 1
+            index[url] = {
+                "url": url,
+                "locale": locale_of(url),
+                "kind": site_kind(url),
+                "lastmod": lastmod,
+                "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "error": f"extract {type(err).__name__}: {str(err)[:160]}",
+            }
+            atomic_write(INDEX_FILE, index)
+            print(f"[crawl {i}/{len(entries)}] FAIL extract {type(err).__name__} {url}")
+            continue
         if prev and prev.get("content_hash") == chash:
             stats["skipped_unchanged"] += 1
         else:

@@ -12,8 +12,11 @@ dist/
 # local data
 infra/docker/data/
 backups/
-# Phase 16: knowledge ingestion snapshots + OCR cache (regenerate with scripts/ingest_knowledge.py)
-data/knowledge/
+# Phase 16: local source material + generated knowledge data — never committed:
+#   data/catalog/drscent-catalog.pdf            (19.6 MB owner PDF)
+#   data/knowledge/raw/... (snapshots, OCR cache, index) + ingestion-report.json
+# Regenerate with scripts/ingest_knowledge.py.
+data/
 
 # logs
 *.log
