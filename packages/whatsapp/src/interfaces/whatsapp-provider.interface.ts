@@ -11,6 +11,8 @@ import type {
   WebhookConfig,
   WebhookVerificationInput,
   WhatsAppProviderKind,
+  MessageCappingState,
+  ReachoutTimelockState,
 } from '../types';
 
 /** DI token - application code depends on this, never on a concrete provider. */
@@ -71,6 +73,13 @@ export interface WhatsAppProvider {
   stopSession(session: string): Promise<SessionSnapshot>;
   /** Register this platform as a webhook receiver for a session. */
   updateWebhookConfig(session: string, config: WebhookConfig): Promise<void>;
+  /**
+   * WhatsApp reachout-timelock state (463). Optional: a provider without the concept
+   * returns null, and the platform falls back to the error it saw on the send.
+   */
+  getReachoutTimelock?(session: string): Promise<ReachoutTimelockState | null>;
+  /** WhatsApp message-capping state (475). Optional, same contract as above. */
+  getMessageCapping?(session: string): Promise<MessageCappingState | null>;
 
   // --- identity ------------------------------------------------------------
   /**

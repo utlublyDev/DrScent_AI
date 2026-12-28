@@ -1583,6 +1583,13 @@ export const WhatsAppSessionScalarFieldEnum = {
   phoneNumber: 'phoneNumber',
   webhookSecret: 'webhookSecret',
   lastConnectedAt: 'lastConnectedAt',
+  outboundPausedAt: 'outboundPausedAt',
+  outboundPausedUntil: 'outboundPausedUntil',
+  outboundPauseReason: 'outboundPauseReason',
+  timelockCount: 'timelockCount',
+  cappingCount: 'cappingCount',
+  warningLevel: 'warningLevel',
+  restrictionUpdatedAt: 'restrictionUpdatedAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

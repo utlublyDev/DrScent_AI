@@ -8,6 +8,7 @@ import { AppConfig } from '../../config/app-config.service';
 import { AgentService } from '../agents/agent.service';
 import { SessionsService } from '../whatsapp/sessions.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { OutboundGuardService } from '../whatsapp/outbound-guard.service';
 import { VerificationService, looksLikeEmailAttempt } from '../verification/verification.service';
 import { otpReply } from '../verification/otp-replies';
 import { MediaService } from '../media/media.service';
@@ -29,6 +30,7 @@ export class InboundService {
     private readonly config: AppConfig,
     private readonly agents: AgentService,
     private readonly whatsapp: WhatsappService,
+    private readonly guard: OutboundGuardService,
     private readonly verification: VerificationService,
     private readonly media: MediaService,
     private readonly webchat: WebchatService,
@@ -112,6 +114,12 @@ export class InboundService {
           rawState: normalized.rawState,
           phoneNumber: normalized.phoneNumber ? `+${normalized.phoneNumber}` : null,
           pushName: null,
+        });
+        // A WORKING event may carry reachout-timelock / message-capping state: persist the
+        // pause/warning (never a restart) so outbound stops before WhatsApp starts refusing.
+        await this.guard.applySessionStatus(session.tenantId, session.externalId, {
+          reachoutTimelock: normalized.reachoutTimelock ?? null,
+          messageCapping: normalized.messageCapping ?? null,
         });
         await this.mark(event.id, 'PROCESSED');
         return;

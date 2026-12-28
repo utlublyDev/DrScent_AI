@@ -138,6 +138,15 @@ export class AppConfig {
   get batchPauseSeconds(): number {
     return this.config.get('WHATSAPP_BATCH_PAUSE_SECONDS', { infer: true });
   }
+  get restrictionPauseMinutes(): number {
+    return this.config.get('WHATSAPP_RESTRICTION_PAUSE_MINUTES', { infer: true });
+  }
+  get cappingPauseMinutes(): number {
+    return this.config.get('WHATSAPP_CAPPING_PAUSE_MINUTES', { infer: true });
+  }
+  get restrictionPollSeconds(): number {
+    return this.config.get('WHATSAPP_RESTRICTION_POLL_SECONDS', { infer: true });
+  }
   get presenceHeartbeatSeconds(): number {
     return this.config.get('WHATSAPP_PRESENCE_HEARTBEAT_SECONDS', { infer: true });
   }

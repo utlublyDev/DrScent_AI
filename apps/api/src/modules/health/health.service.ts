@@ -13,6 +13,24 @@ export interface HealthReport {
   status: 'ok' | 'degraded';
   checks: Record<string, CheckResult>;
   meta: { service: string; version: string; env: string; uptimeSeconds: number };
+  /**
+   * WhatsApp outbound restriction state (compliance error policy). A 463 (reachout
+   * timelock) / 475 (message capping) pause or a capping warning is visible here so a
+   * human sees it without opening the database.
+   */
+  outbound?: {
+    restricted: boolean;
+    sessions: Array<{
+      externalId: string;
+      status: string;
+      restricted: boolean;
+      pauseReason: string | null;
+      pausedUntil: string | null;
+      timelockCount: number;
+      cappingCount: number;
+      warningLevel: string | null;
+    }>;
+  };
 }
 
 async function timed(fn: () => Promise<unknown>): Promise<CheckResult> {
@@ -51,6 +69,7 @@ export class HealthService {
 
     const checks = { database, redis, qdrant };
     const allUp = Object.values(checks).every((c) => c.status === 'up');
+    const outbound = await this.outboundState();
 
     return {
       status: allUp ? 'ok' : 'degraded',
@@ -61,6 +80,40 @@ export class HealthService {
         env: this.config.env,
         uptimeSeconds: Math.round(process.uptime()),
       },
+      ...(outbound ? { outbound } : {}),
     };
+  }
+
+  /** WhatsApp restriction state per session; undefined when the query itself fails. */
+  private async outboundState(): Promise<HealthReport['outbound'] | undefined> {
+    try {
+      const sessions = await this.prisma.db.whatsAppSession.findMany({
+        where: { OR: [{ status: 'WORKING' }, { outboundPausedUntil: { not: null } }, { warningLevel: { not: null } }] },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          externalId: true,
+          status: true,
+          outboundPausedUntil: true,
+          outboundPauseReason: true,
+          timelockCount: true,
+          cappingCount: true,
+          warningLevel: true,
+        },
+      });
+      const now = Date.now();
+      const mapped = sessions.map((s) => ({
+        externalId: s.externalId,
+        status: s.status,
+        restricted: Boolean(s.outboundPausedUntil && s.outboundPausedUntil.getTime() > now),
+        pauseReason: s.outboundPauseReason,
+        pausedUntil: s.outboundPausedUntil?.toISOString() ?? null,
+        timelockCount: s.timelockCount,
+        cappingCount: s.cappingCount,
+        warningLevel: s.warningLevel,
+      }));
+      return { restricted: mapped.some((s) => s.restricted), sessions: mapped };
+    } catch {
+      return undefined;
+    }
   }
 }

@@ -118,6 +118,10 @@ export class WhatsappService {
         this.provider.sendMessage({ session: input.sessionExternalId, chatId, text: input.text }),
       );
     } catch (err) {
+      // 463/475/capping warnings: pause outreach + alert; the session is left untouched.
+      await this.guard
+        .recordFailure({ tenantId: input.tenantId, sessionExternalId: input.sessionExternalId, error: err })
+        .catch(() => undefined);
       // The send failed: keep the evidence in the conversation instead of dropping it.
       await this.conversations
         .appendOutboundMessage({
@@ -177,14 +181,22 @@ export class WhatsappService {
       throw new BadRequestException({ code: 'INVALID_CHAT_ID', message: 'Conversation has no usable WhatsApp address' });
     }
     const session = await this.resolveSession(input.tenantId, undefined);
-    const result = await this.atAddress(address, (chatId) =>
-      this.provider.sendVoice({
-        session: session.externalId,
-        chatId,
-        base64: input.base64,
-        mimetype: input.mimetype,
-      }),
-    );
+    let result;
+    try {
+      result = await this.atAddress(address, (chatId) =>
+        this.provider.sendVoice({
+          session: session.externalId,
+          chatId,
+          base64: input.base64,
+          mimetype: input.mimetype,
+        }),
+      );
+    } catch (err) {
+      await this.guard
+        .recordFailure({ tenantId: input.tenantId, sessionExternalId: session.externalId, error: err })
+        .catch(() => undefined);
+      throw err;
+    }
     const stored = await this.conversations.appendOutboundMessageIdempotent({
       tenantId: input.tenantId,
       conversationId: conversation.id,

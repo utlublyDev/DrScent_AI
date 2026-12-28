@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { WHATSAPP_PROVIDER, type WhatsAppProvider } from '@drscent/whatsapp';
 import { AdminKeyGuard } from '../../common/security/admin-key.guard';
@@ -9,6 +9,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { WhatsappService } from './whatsapp.service';
 import { SessionsService } from './sessions.service';
 import { PresenceService } from './presence.service';
+import { OutboundGuardService } from './outbound-guard.service';
 
 const sendSchema = z.object({
   chatId: z.string().min(5).max(32),
@@ -18,6 +19,7 @@ const sendSchema = z.object({
 
 const wireSchema = z.object({ session: z.string().min(1).max(64) });
 const bindSchema = z.object({ session: z.string().min(1).max(64) });
+const resumeOutboundSchema = z.object({ session: z.string().min(1).max(64).optional() });
 
 /** Operational endpoints for the WhatsApp integration. Guarded like any admin surface. */
 @Controller('api/v1/whatsapp')
@@ -28,12 +30,36 @@ export class WhatsappController {
     private readonly whatsapp: WhatsappService,
     private readonly sessions: SessionsService,
     private readonly presence: PresenceService,
+    private readonly guard: OutboundGuardService,
   ) {}
 
   /** Is the number advertising itself as online, and can this engine show "typing..."? */
   @Get('presence')
   presenceStatus() {
     return this.presence.status();
+  }
+
+  /**
+   * Outbound compliance state: restriction pause (463/475), capping warnings and counts,
+   * caps and quiet-hours config. This is where a human sees why outbound is paused.
+   */
+  @Get('outbound')
+  outboundState(@Tenant() tenant: TenantContext) {
+    return this.guard.state(tenant.tenantId);
+  }
+
+  /** Manual resume after a human confirmed the restriction lifted (never restarts WAHA). */
+  @Post('outbound/resume')
+  @HttpCode(200)
+  async resumeOutbound(
+    @Tenant() tenant: TenantContext,
+    @Body(new ZodValidationPipe(resumeOutboundSchema)) body: { session?: string },
+  ) {
+    const resumed = await this.guard.resume(tenant.tenantId, {
+      ...(body.session ? { sessionExternalId: body.session } : {}),
+      actorId: 'admin-api',
+    });
+    return { resumed, state: await this.guard.state(tenant.tenantId) };
   }
 
   @Get('sessions')

@@ -99,6 +99,14 @@ export const envSchema = z.object({
   WHATSAPP_BATCH_SIZE: z.coerce.number().int().min(1).max(10_000).default(10),
   WHATSAPP_BATCH_PAUSE_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
   /**
+   * Restriction policy (WAHA docs: Reachout Timelock 463 / Message Capping 475). Outbound
+   * pauses until the provider-reported end time; these are the fallbacks when WhatsApp
+   * gives no end time. The session is never restarted, logged out or re-paired.
+   */
+  WHATSAPP_RESTRICTION_PAUSE_MINUTES: z.coerce.number().int().min(1).max(10_080).default(60),
+  WHATSAPP_CAPPING_PAUSE_MINUTES: z.coerce.number().int().min(1).max(20_160).default(360),
+  WHATSAPP_RESTRICTION_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(60),
+  /**
    * How often to refresh the account's "online" presence. WhatsApp expires presence
    * when the linked device goes idle, so it is a heartbeat, not a one-off. 0 disables.
    */

@@ -60,6 +60,24 @@ export interface SessionSnapshot {
   pushName: string | null;
 }
 
+/** WhatsApp's reachout-timelock state (error 463 while sending to new contacts). */
+export interface ReachoutTimelockState {
+  enforcementType: string | null;
+  isActive: boolean;
+  /** Unix seconds when the restriction ends, when WhatsApp reports it. */
+  timeEnforcementEnds: number | null;
+}
+
+/** WhatsApp's per-cycle new-contact quota state (error 475 when CAPPED). */
+export interface MessageCappingState {
+  /** NONE | FIRST_WARNING | SECOND_WARNING | CAPPED (open set - WhatsApp may add values). */
+  cappingStatus: string;
+  totalQuota: number | null;
+  usedQuota: number | null;
+  cycleStart: number | null;
+  cycleEnd: number | null;
+}
+
 export type NormalizedEvent =
   | {
       kind: 'message';
@@ -76,6 +94,9 @@ export type NormalizedEvent =
       state: WhatsAppSessionState;
       rawState: string;
       phoneNumber: string | null;
+      /** Carried on WORKING events when WhatsApp reports a restriction/capping state. */
+      reachoutTimelock?: ReachoutTimelockState | null;
+      messageCapping?: MessageCappingState | null;
     }
   | {
       kind: 'message_ack';

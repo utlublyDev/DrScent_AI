@@ -20,8 +20,20 @@ export type WhatsAppSessionModel = runtime.Types.Result.DefaultSelection<Prisma.
 
 export type AggregateWhatsAppSession = {
   _count: WhatsAppSessionCountAggregateOutputType | null
+  _avg: WhatsAppSessionAvgAggregateOutputType | null
+  _sum: WhatsAppSessionSumAggregateOutputType | null
   _min: WhatsAppSessionMinAggregateOutputType | null
   _max: WhatsAppSessionMaxAggregateOutputType | null
+}
+
+export type WhatsAppSessionAvgAggregateOutputType = {
+  timelockCount: number | null
+  cappingCount: number | null
+}
+
+export type WhatsAppSessionSumAggregateOutputType = {
+  timelockCount: number | null
+  cappingCount: number | null
 }
 
 export type WhatsAppSessionMinAggregateOutputType = {
@@ -33,6 +45,13 @@ export type WhatsAppSessionMinAggregateOutputType = {
   phoneNumber: string | null
   webhookSecret: string | null
   lastConnectedAt: Date | null
+  outboundPausedAt: Date | null
+  outboundPausedUntil: Date | null
+  outboundPauseReason: string | null
+  timelockCount: number | null
+  cappingCount: number | null
+  warningLevel: string | null
+  restrictionUpdatedAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -46,6 +65,13 @@ export type WhatsAppSessionMaxAggregateOutputType = {
   phoneNumber: string | null
   webhookSecret: string | null
   lastConnectedAt: Date | null
+  outboundPausedAt: Date | null
+  outboundPausedUntil: Date | null
+  outboundPauseReason: string | null
+  timelockCount: number | null
+  cappingCount: number | null
+  warningLevel: string | null
+  restrictionUpdatedAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -59,11 +85,28 @@ export type WhatsAppSessionCountAggregateOutputType = {
   phoneNumber: number
   webhookSecret: number
   lastConnectedAt: number
+  outboundPausedAt: number
+  outboundPausedUntil: number
+  outboundPauseReason: number
+  timelockCount: number
+  cappingCount: number
+  warningLevel: number
+  restrictionUpdatedAt: number
   createdAt: number
   updatedAt: number
   _all: number
 }
 
+
+export type WhatsAppSessionAvgAggregateInputType = {
+  timelockCount?: true
+  cappingCount?: true
+}
+
+export type WhatsAppSessionSumAggregateInputType = {
+  timelockCount?: true
+  cappingCount?: true
+}
 
 export type WhatsAppSessionMinAggregateInputType = {
   id?: true
@@ -74,6 +117,13 @@ export type WhatsAppSessionMinAggregateInputType = {
   phoneNumber?: true
   webhookSecret?: true
   lastConnectedAt?: true
+  outboundPausedAt?: true
+  outboundPausedUntil?: true
+  outboundPauseReason?: true
+  timelockCount?: true
+  cappingCount?: true
+  warningLevel?: true
+  restrictionUpdatedAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -87,6 +137,13 @@ export type WhatsAppSessionMaxAggregateInputType = {
   phoneNumber?: true
   webhookSecret?: true
   lastConnectedAt?: true
+  outboundPausedAt?: true
+  outboundPausedUntil?: true
+  outboundPauseReason?: true
+  timelockCount?: true
+  cappingCount?: true
+  warningLevel?: true
+  restrictionUpdatedAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -100,6 +157,13 @@ export type WhatsAppSessionCountAggregateInputType = {
   phoneNumber?: true
   webhookSecret?: true
   lastConnectedAt?: true
+  outboundPausedAt?: true
+  outboundPausedUntil?: true
+  outboundPauseReason?: true
+  timelockCount?: true
+  cappingCount?: true
+  warningLevel?: true
+  restrictionUpdatedAt?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -143,6 +207,18 @@ export type WhatsAppSessionAggregateArgs<ExtArgs extends runtime.Types.Extension
   /**
    * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
    * 
+   * Select which fields to average
+  **/
+  _avg?: WhatsAppSessionAvgAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
+   * Select which fields to sum
+  **/
+  _sum?: WhatsAppSessionSumAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
    * Select which fields to find the minimum value
   **/
   _min?: WhatsAppSessionMinAggregateInputType
@@ -173,6 +249,8 @@ export type WhatsAppSessionGroupByArgs<ExtArgs extends runtime.Types.Extensions.
   take?: number
   skip?: number
   _count?: WhatsAppSessionCountAggregateInputType | true
+  _avg?: WhatsAppSessionAvgAggregateInputType
+  _sum?: WhatsAppSessionSumAggregateInputType
   _min?: WhatsAppSessionMinAggregateInputType
   _max?: WhatsAppSessionMaxAggregateInputType
 }
@@ -186,9 +264,18 @@ export type WhatsAppSessionGroupByOutputType = {
   phoneNumber: string | null
   webhookSecret: string | null
   lastConnectedAt: Date | null
+  outboundPausedAt: Date | null
+  outboundPausedUntil: Date | null
+  outboundPauseReason: string | null
+  timelockCount: number
+  cappingCount: number
+  warningLevel: string | null
+  restrictionUpdatedAt: Date | null
   createdAt: Date
   updatedAt: Date
   _count: WhatsAppSessionCountAggregateOutputType | null
+  _avg: WhatsAppSessionAvgAggregateOutputType | null
+  _sum: WhatsAppSessionSumAggregateOutputType | null
   _min: WhatsAppSessionMinAggregateOutputType | null
   _max: WhatsAppSessionMaxAggregateOutputType | null
 }
@@ -220,6 +307,13 @@ export type WhatsAppSessionWhereInput = {
   phoneNumber?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
   webhookSecret?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
   lastConnectedAt?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
+  outboundPausedAt?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
+  outboundPausedUntil?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
+  outboundPauseReason?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
+  timelockCount?: Prisma.IntFilter<"WhatsAppSession"> | number
+  cappingCount?: Prisma.IntFilter<"WhatsAppSession"> | number
+  warningLevel?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
+  restrictionUpdatedAt?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"WhatsAppSession"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WhatsAppSession"> | Date | string
   tenant?: Prisma.XOR<Prisma.TenantScalarRelationFilter, Prisma.TenantWhereInput>
@@ -235,6 +329,13 @@ export type WhatsAppSessionOrderByWithRelationInput = {
   phoneNumber?: Prisma.SortOrderInput | Prisma.SortOrder
   webhookSecret?: Prisma.SortOrderInput | Prisma.SortOrder
   lastConnectedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  outboundPausedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  outboundPausedUntil?: Prisma.SortOrderInput | Prisma.SortOrder
+  outboundPauseReason?: Prisma.SortOrderInput | Prisma.SortOrder
+  timelockCount?: Prisma.SortOrder
+  cappingCount?: Prisma.SortOrder
+  warningLevel?: Prisma.SortOrderInput | Prisma.SortOrder
+  restrictionUpdatedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   tenant?: Prisma.TenantOrderByWithRelationInput
@@ -254,6 +355,13 @@ export type WhatsAppSessionWhereUniqueInput = Prisma.AtLeast<{
   phoneNumber?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
   webhookSecret?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
   lastConnectedAt?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
+  outboundPausedAt?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
+  outboundPausedUntil?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
+  outboundPauseReason?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
+  timelockCount?: Prisma.IntFilter<"WhatsAppSession"> | number
+  cappingCount?: Prisma.IntFilter<"WhatsAppSession"> | number
+  warningLevel?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
+  restrictionUpdatedAt?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"WhatsAppSession"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WhatsAppSession"> | Date | string
   tenant?: Prisma.XOR<Prisma.TenantScalarRelationFilter, Prisma.TenantWhereInput>
@@ -269,11 +377,20 @@ export type WhatsAppSessionOrderByWithAggregationInput = {
   phoneNumber?: Prisma.SortOrderInput | Prisma.SortOrder
   webhookSecret?: Prisma.SortOrderInput | Prisma.SortOrder
   lastConnectedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  outboundPausedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  outboundPausedUntil?: Prisma.SortOrderInput | Prisma.SortOrder
+  outboundPauseReason?: Prisma.SortOrderInput | Prisma.SortOrder
+  timelockCount?: Prisma.SortOrder
+  cappingCount?: Prisma.SortOrder
+  warningLevel?: Prisma.SortOrderInput | Prisma.SortOrder
+  restrictionUpdatedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.WhatsAppSessionCountOrderByAggregateInput
+  _avg?: Prisma.WhatsAppSessionAvgOrderByAggregateInput
   _max?: Prisma.WhatsAppSessionMaxOrderByAggregateInput
   _min?: Prisma.WhatsAppSessionMinOrderByAggregateInput
+  _sum?: Prisma.WhatsAppSessionSumOrderByAggregateInput
 }
 
 export type WhatsAppSessionScalarWhereWithAggregatesInput = {
@@ -288,6 +405,13 @@ export type WhatsAppSessionScalarWhereWithAggregatesInput = {
   phoneNumber?: Prisma.StringNullableWithAggregatesFilter<"WhatsAppSession"> | string | null
   webhookSecret?: Prisma.StringNullableWithAggregatesFilter<"WhatsAppSession"> | string | null
   lastConnectedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"WhatsAppSession"> | Date | string | null
+  outboundPausedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"WhatsAppSession"> | Date | string | null
+  outboundPausedUntil?: Prisma.DateTimeNullableWithAggregatesFilter<"WhatsAppSession"> | Date | string | null
+  outboundPauseReason?: Prisma.StringNullableWithAggregatesFilter<"WhatsAppSession"> | string | null
+  timelockCount?: Prisma.IntWithAggregatesFilter<"WhatsAppSession"> | number
+  cappingCount?: Prisma.IntWithAggregatesFilter<"WhatsAppSession"> | number
+  warningLevel?: Prisma.StringNullableWithAggregatesFilter<"WhatsAppSession"> | string | null
+  restrictionUpdatedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"WhatsAppSession"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"WhatsAppSession"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"WhatsAppSession"> | Date | string
 }
@@ -300,6 +424,13 @@ export type WhatsAppSessionCreateInput = {
   phoneNumber?: string | null
   webhookSecret?: string | null
   lastConnectedAt?: Date | string | null
+  outboundPausedAt?: Date | string | null
+  outboundPausedUntil?: Date | string | null
+  outboundPauseReason?: string | null
+  timelockCount?: number
+  cappingCount?: number
+  warningLevel?: string | null
+  restrictionUpdatedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   tenant: Prisma.TenantCreateNestedOneWithoutSessionsInput
@@ -315,6 +446,13 @@ export type WhatsAppSessionUncheckedCreateInput = {
   phoneNumber?: string | null
   webhookSecret?: string | null
   lastConnectedAt?: Date | string | null
+  outboundPausedAt?: Date | string | null
+  outboundPausedUntil?: Date | string | null
+  outboundPauseReason?: string | null
+  timelockCount?: number
+  cappingCount?: number
+  warningLevel?: string | null
+  restrictionUpdatedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutSessionInput
@@ -328,6 +466,13 @@ export type WhatsAppSessionUpdateInput = {
   phoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   webhookSecret?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastConnectedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPauseReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  timelockCount?: Prisma.IntFieldUpdateOperationsInput | number
+  cappingCount?: Prisma.IntFieldUpdateOperationsInput | number
+  warningLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restrictionUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   tenant?: Prisma.TenantUpdateOneRequiredWithoutSessionsNestedInput
@@ -343,6 +488,13 @@ export type WhatsAppSessionUncheckedUpdateInput = {
   phoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   webhookSecret?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastConnectedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPauseReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  timelockCount?: Prisma.IntFieldUpdateOperationsInput | number
+  cappingCount?: Prisma.IntFieldUpdateOperationsInput | number
+  warningLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restrictionUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutSessionNestedInput
@@ -357,6 +509,13 @@ export type WhatsAppSessionCreateManyInput = {
   phoneNumber?: string | null
   webhookSecret?: string | null
   lastConnectedAt?: Date | string | null
+  outboundPausedAt?: Date | string | null
+  outboundPausedUntil?: Date | string | null
+  outboundPauseReason?: string | null
+  timelockCount?: number
+  cappingCount?: number
+  warningLevel?: string | null
+  restrictionUpdatedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -369,6 +528,13 @@ export type WhatsAppSessionUpdateManyMutationInput = {
   phoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   webhookSecret?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastConnectedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPauseReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  timelockCount?: Prisma.IntFieldUpdateOperationsInput | number
+  cappingCount?: Prisma.IntFieldUpdateOperationsInput | number
+  warningLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restrictionUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -382,6 +548,13 @@ export type WhatsAppSessionUncheckedUpdateManyInput = {
   phoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   webhookSecret?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastConnectedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPauseReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  timelockCount?: Prisma.IntFieldUpdateOperationsInput | number
+  cappingCount?: Prisma.IntFieldUpdateOperationsInput | number
+  warningLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restrictionUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -411,8 +584,20 @@ export type WhatsAppSessionCountOrderByAggregateInput = {
   phoneNumber?: Prisma.SortOrder
   webhookSecret?: Prisma.SortOrder
   lastConnectedAt?: Prisma.SortOrder
+  outboundPausedAt?: Prisma.SortOrder
+  outboundPausedUntil?: Prisma.SortOrder
+  outboundPauseReason?: Prisma.SortOrder
+  timelockCount?: Prisma.SortOrder
+  cappingCount?: Prisma.SortOrder
+  warningLevel?: Prisma.SortOrder
+  restrictionUpdatedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+}
+
+export type WhatsAppSessionAvgOrderByAggregateInput = {
+  timelockCount?: Prisma.SortOrder
+  cappingCount?: Prisma.SortOrder
 }
 
 export type WhatsAppSessionMaxOrderByAggregateInput = {
@@ -424,6 +609,13 @@ export type WhatsAppSessionMaxOrderByAggregateInput = {
   phoneNumber?: Prisma.SortOrder
   webhookSecret?: Prisma.SortOrder
   lastConnectedAt?: Prisma.SortOrder
+  outboundPausedAt?: Prisma.SortOrder
+  outboundPausedUntil?: Prisma.SortOrder
+  outboundPauseReason?: Prisma.SortOrder
+  timelockCount?: Prisma.SortOrder
+  cappingCount?: Prisma.SortOrder
+  warningLevel?: Prisma.SortOrder
+  restrictionUpdatedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -437,8 +629,20 @@ export type WhatsAppSessionMinOrderByAggregateInput = {
   phoneNumber?: Prisma.SortOrder
   webhookSecret?: Prisma.SortOrder
   lastConnectedAt?: Prisma.SortOrder
+  outboundPausedAt?: Prisma.SortOrder
+  outboundPausedUntil?: Prisma.SortOrder
+  outboundPauseReason?: Prisma.SortOrder
+  timelockCount?: Prisma.SortOrder
+  cappingCount?: Prisma.SortOrder
+  warningLevel?: Prisma.SortOrder
+  restrictionUpdatedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+}
+
+export type WhatsAppSessionSumOrderByAggregateInput = {
+  timelockCount?: Prisma.SortOrder
+  cappingCount?: Prisma.SortOrder
 }
 
 export type WhatsAppSessionNullableScalarRelationFilter = {
@@ -520,6 +724,13 @@ export type WhatsAppSessionCreateWithoutTenantInput = {
   phoneNumber?: string | null
   webhookSecret?: string | null
   lastConnectedAt?: Date | string | null
+  outboundPausedAt?: Date | string | null
+  outboundPausedUntil?: Date | string | null
+  outboundPauseReason?: string | null
+  timelockCount?: number
+  cappingCount?: number
+  warningLevel?: string | null
+  restrictionUpdatedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   conversations?: Prisma.ConversationCreateNestedManyWithoutSessionInput
@@ -533,6 +744,13 @@ export type WhatsAppSessionUncheckedCreateWithoutTenantInput = {
   phoneNumber?: string | null
   webhookSecret?: string | null
   lastConnectedAt?: Date | string | null
+  outboundPausedAt?: Date | string | null
+  outboundPausedUntil?: Date | string | null
+  outboundPauseReason?: string | null
+  timelockCount?: number
+  cappingCount?: number
+  warningLevel?: string | null
+  restrictionUpdatedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutSessionInput
@@ -576,6 +794,13 @@ export type WhatsAppSessionScalarWhereInput = {
   phoneNumber?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
   webhookSecret?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
   lastConnectedAt?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
+  outboundPausedAt?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
+  outboundPausedUntil?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
+  outboundPauseReason?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
+  timelockCount?: Prisma.IntFilter<"WhatsAppSession"> | number
+  cappingCount?: Prisma.IntFilter<"WhatsAppSession"> | number
+  warningLevel?: Prisma.StringNullableFilter<"WhatsAppSession"> | string | null
+  restrictionUpdatedAt?: Prisma.DateTimeNullableFilter<"WhatsAppSession"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"WhatsAppSession"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WhatsAppSession"> | Date | string
 }
@@ -588,6 +813,13 @@ export type WhatsAppSessionCreateWithoutConversationsInput = {
   phoneNumber?: string | null
   webhookSecret?: string | null
   lastConnectedAt?: Date | string | null
+  outboundPausedAt?: Date | string | null
+  outboundPausedUntil?: Date | string | null
+  outboundPauseReason?: string | null
+  timelockCount?: number
+  cappingCount?: number
+  warningLevel?: string | null
+  restrictionUpdatedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   tenant: Prisma.TenantCreateNestedOneWithoutSessionsInput
@@ -602,6 +834,13 @@ export type WhatsAppSessionUncheckedCreateWithoutConversationsInput = {
   phoneNumber?: string | null
   webhookSecret?: string | null
   lastConnectedAt?: Date | string | null
+  outboundPausedAt?: Date | string | null
+  outboundPausedUntil?: Date | string | null
+  outboundPauseReason?: string | null
+  timelockCount?: number
+  cappingCount?: number
+  warningLevel?: string | null
+  restrictionUpdatedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -630,6 +869,13 @@ export type WhatsAppSessionUpdateWithoutConversationsInput = {
   phoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   webhookSecret?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastConnectedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPauseReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  timelockCount?: Prisma.IntFieldUpdateOperationsInput | number
+  cappingCount?: Prisma.IntFieldUpdateOperationsInput | number
+  warningLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restrictionUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   tenant?: Prisma.TenantUpdateOneRequiredWithoutSessionsNestedInput
@@ -644,6 +890,13 @@ export type WhatsAppSessionUncheckedUpdateWithoutConversationsInput = {
   phoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   webhookSecret?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastConnectedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPauseReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  timelockCount?: Prisma.IntFieldUpdateOperationsInput | number
+  cappingCount?: Prisma.IntFieldUpdateOperationsInput | number
+  warningLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restrictionUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -656,6 +909,13 @@ export type WhatsAppSessionCreateManyTenantInput = {
   phoneNumber?: string | null
   webhookSecret?: string | null
   lastConnectedAt?: Date | string | null
+  outboundPausedAt?: Date | string | null
+  outboundPausedUntil?: Date | string | null
+  outboundPauseReason?: string | null
+  timelockCount?: number
+  cappingCount?: number
+  warningLevel?: string | null
+  restrictionUpdatedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -668,6 +928,13 @@ export type WhatsAppSessionUpdateWithoutTenantInput = {
   phoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   webhookSecret?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastConnectedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPauseReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  timelockCount?: Prisma.IntFieldUpdateOperationsInput | number
+  cappingCount?: Prisma.IntFieldUpdateOperationsInput | number
+  warningLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restrictionUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   conversations?: Prisma.ConversationUpdateManyWithoutSessionNestedInput
@@ -681,6 +948,13 @@ export type WhatsAppSessionUncheckedUpdateWithoutTenantInput = {
   phoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   webhookSecret?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastConnectedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPauseReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  timelockCount?: Prisma.IntFieldUpdateOperationsInput | number
+  cappingCount?: Prisma.IntFieldUpdateOperationsInput | number
+  warningLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restrictionUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   conversations?: Prisma.ConversationUncheckedUpdateManyWithoutSessionNestedInput
@@ -694,6 +968,13 @@ export type WhatsAppSessionUncheckedUpdateManyWithoutTenantInput = {
   phoneNumber?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   webhookSecret?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   lastConnectedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPausedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  outboundPauseReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  timelockCount?: Prisma.IntFieldUpdateOperationsInput | number
+  cappingCount?: Prisma.IntFieldUpdateOperationsInput | number
+  warningLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  restrictionUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -738,6 +1019,13 @@ export type WhatsAppSessionSelect<ExtArgs extends runtime.Types.Extensions.Inter
   phoneNumber?: boolean
   webhookSecret?: boolean
   lastConnectedAt?: boolean
+  outboundPausedAt?: boolean
+  outboundPausedUntil?: boolean
+  outboundPauseReason?: boolean
+  timelockCount?: boolean
+  cappingCount?: boolean
+  warningLevel?: boolean
+  restrictionUpdatedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   tenant?: boolean | Prisma.TenantDefaultArgs<ExtArgs>
@@ -754,6 +1042,13 @@ export type WhatsAppSessionSelectCreateManyAndReturn<ExtArgs extends runtime.Typ
   phoneNumber?: boolean
   webhookSecret?: boolean
   lastConnectedAt?: boolean
+  outboundPausedAt?: boolean
+  outboundPausedUntil?: boolean
+  outboundPauseReason?: boolean
+  timelockCount?: boolean
+  cappingCount?: boolean
+  warningLevel?: boolean
+  restrictionUpdatedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   tenant?: boolean | Prisma.TenantDefaultArgs<ExtArgs>
@@ -768,6 +1063,13 @@ export type WhatsAppSessionSelectUpdateManyAndReturn<ExtArgs extends runtime.Typ
   phoneNumber?: boolean
   webhookSecret?: boolean
   lastConnectedAt?: boolean
+  outboundPausedAt?: boolean
+  outboundPausedUntil?: boolean
+  outboundPauseReason?: boolean
+  timelockCount?: boolean
+  cappingCount?: boolean
+  warningLevel?: boolean
+  restrictionUpdatedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   tenant?: boolean | Prisma.TenantDefaultArgs<ExtArgs>
@@ -782,11 +1084,18 @@ export type WhatsAppSessionSelectScalar = {
   phoneNumber?: boolean
   webhookSecret?: boolean
   lastConnectedAt?: boolean
+  outboundPausedAt?: boolean
+  outboundPausedUntil?: boolean
+  outboundPauseReason?: boolean
+  timelockCount?: boolean
+  cappingCount?: boolean
+  warningLevel?: boolean
+  restrictionUpdatedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type WhatsAppSessionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "tenantId" | "provider" | "externalId" | "status" | "phoneNumber" | "webhookSecret" | "lastConnectedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["whatsAppSession"]>
+export type WhatsAppSessionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "tenantId" | "provider" | "externalId" | "status" | "phoneNumber" | "webhookSecret" | "lastConnectedAt" | "outboundPausedAt" | "outboundPausedUntil" | "outboundPauseReason" | "timelockCount" | "cappingCount" | "warningLevel" | "restrictionUpdatedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["whatsAppSession"]>
 export type WhatsAppSessionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   tenant?: boolean | Prisma.TenantDefaultArgs<ExtArgs>
   conversations?: boolean | Prisma.WhatsAppSession$conversationsArgs<ExtArgs>
@@ -817,6 +1126,21 @@ export type $WhatsAppSessionPayload<ExtArgs extends runtime.Types.Extensions.Int
     phoneNumber: string | null
     webhookSecret: string | null
     lastConnectedAt: Date | null
+    /**
+     * Compliance error policy: set when WAHA answers 463 (reachout timelock) or 475
+     * (message capping) or reports a capping warning. Outbound pauses until this time;
+     * the session itself is never restarted, logged out or re-paired.
+     */
+    outboundPausedAt: Date | null
+    outboundPausedUntil: Date | null
+    outboundPauseReason: string | null
+    timelockCount: number
+    cappingCount: number
+    /**
+     * FIRST_WARNING / SECOND_WARNING / CAPPED from WhatsApp's message-capping status.
+     */
+    warningLevel: string | null
+    restrictionUpdatedAt: Date | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["whatsAppSession"]>
@@ -1252,6 +1576,13 @@ export interface WhatsAppSessionFieldRefs {
   readonly phoneNumber: Prisma.FieldRef<"WhatsAppSession", 'String'>
   readonly webhookSecret: Prisma.FieldRef<"WhatsAppSession", 'String'>
   readonly lastConnectedAt: Prisma.FieldRef<"WhatsAppSession", 'DateTime'>
+  readonly outboundPausedAt: Prisma.FieldRef<"WhatsAppSession", 'DateTime'>
+  readonly outboundPausedUntil: Prisma.FieldRef<"WhatsAppSession", 'DateTime'>
+  readonly outboundPauseReason: Prisma.FieldRef<"WhatsAppSession", 'String'>
+  readonly timelockCount: Prisma.FieldRef<"WhatsAppSession", 'Int'>
+  readonly cappingCount: Prisma.FieldRef<"WhatsAppSession", 'Int'>
+  readonly warningLevel: Prisma.FieldRef<"WhatsAppSession", 'String'>
+  readonly restrictionUpdatedAt: Prisma.FieldRef<"WhatsAppSession", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"WhatsAppSession", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"WhatsAppSession", 'DateTime'>
 }

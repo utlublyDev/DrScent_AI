@@ -19,8 +19,11 @@ import {
   type WebhookVerificationInput,
   type WhatsAppProviderKind,
   type WhatsAppSessionState,
+  type MessageCappingState,
+  type ReachoutTimelockState,
 } from '../../types';
 import type { WhatsAppProvider } from '../../interfaces/whatsapp-provider.interface';
+import { classifyWhatsAppRestriction } from '../../errors';
 import { wahaEventEnvelopeSchema, wahaMessageSchema, wahaSendResponseSchema, wahaSessionSchema } from './waha.schemas';
 
 export interface WahaProviderOptions {
@@ -114,10 +117,16 @@ export class WahaProvider implements WhatsAppProvider {
     }
 
     if (env.event === 'session.status') {
-      const raw = (env.payload as { status?: unknown; name?: unknown }).status;
+      const payload = env.payload as { status?: unknown; name?: unknown; data?: unknown };
+      const raw = payload.status;
       const rawState = typeof raw === 'string' ? raw : 'UNKNOWN';
       const me = env.payload as { data?: { me?: { id?: string } } };
       const phone = me?.data?.me?.id ? normalizePhone(me.data.me.id)?.digits ?? null : null;
+      // WORKING events may carry WhatsApp's restriction/capping state in `data`
+      // (WAHA docs: Reachout Timelock / Message Capping).
+      const data = payload.data && typeof payload.data === 'object' ? (payload.data as Record<string, unknown>) : {};
+      const reachoutTimelock = parseTimelock(data.reachoutTimelock);
+      const messageCapping = parseCapping(data.messageCapping);
       return {
         kind: 'session_status',
         sessionExternalId: env.session,
@@ -126,6 +135,8 @@ export class WahaProvider implements WhatsAppProvider {
         state: STATE_MAP[rawState] ?? 'UNKNOWN',
         rawState,
         phoneNumber: phone,
+        ...(reachoutTimelock ? { reachoutTimelock } : {}),
+        ...(messageCapping ? { messageCapping } : {}),
       };
     }
 
@@ -339,6 +350,28 @@ export class WahaProvider implements WhatsAppProvider {
     return this.getSessionInformation(session);
   }
 
+  /**
+   * Reachout timelock (463). WhatsApp does not always push changes, so this is the
+   * authoritative on-demand read (WAHA docs: GET /api/sessions/{session}/timelock).
+   * Null when the build does not expose the endpoint - never an error.
+   */
+  async getReachoutTimelock(session: string): Promise<ReachoutTimelockState | null> {
+    try {
+      return parseTimelock(await this.request('GET', `/api/sessions/${encodeURIComponent(session)}/timelock`));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Message capping (475): GET /api/sessions/{session}/capping. Null when unsupported. */
+  async getMessageCapping(session: string): Promise<MessageCappingState | null> {
+    try {
+      return parseCapping(await this.request('GET', `/api/sessions/${encodeURIComponent(session)}/capping`));
+    } catch {
+      return null;
+    }
+  }
+
   /** Creates or updates the session config; keeps the session running. */
   async updateWebhookConfig(session: string, config: WebhookConfig): Promise<void> {
     const webhook: Record<string, unknown> = { url: config.url, events: config.events };
@@ -426,15 +459,51 @@ export class WahaProvider implements WhatsAppProvider {
         payload && typeof payload === 'object' && 'message' in payload
           ? String((payload as { message: unknown }).message)
           : text.slice(0, 200) || response.statusText;
+      // 463 / 475 / capping warnings get their own code so the dispatcher can pause
+      // outreach without restarting a healthy session (WAHA docs: "do NOT restart").
+      const restriction =
+        classifyWhatsAppRestriction(message) ?? classifyWhatsAppRestriction(text.slice(0, 1000));
       throw new WhatsAppProviderError(
         `WAHA ${method} ${path} -> ${response.status}: ${message}`,
-        response.status === 401 || response.status === 403 ? 'PROVIDER_UNAUTHORIZED' : 'PROVIDER_ERROR',
-        response.status >= 500,
+        restriction ?? (response.status === 401 || response.status === 403 ? 'PROVIDER_UNAUTHORIZED' : 'PROVIDER_ERROR'),
+        // A restriction is a state, not a transient fault: retrying the same send is useless.
+        response.status >= 500 && !restriction,
         response.status,
       );
     }
     return payload ?? {};
   }
+}
+
+/** Parses WAHA's timelock payload (`{enforcementType, isActive, timeEnforcementEnds}`). */
+function parseTimelock(raw: unknown): ReachoutTimelockState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.isActive !== 'boolean') return null;
+  const ends =
+    typeof r.timeEnforcementEnds === 'number' && Number.isFinite(r.timeEnforcementEnds)
+      ? r.timeEnforcementEnds
+      : null;
+  return {
+    enforcementType: typeof r.enforcementType === 'string' ? r.enforcementType : null,
+    isActive: r.isActive,
+    timeEnforcementEnds: ends,
+  };
+}
+
+/** Parses WAHA's capping payload (`{cappingStatus, totalQuota, usedQuota, cycleStart, cycleEnd}`). */
+function parseCapping(raw: unknown): MessageCappingState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.cappingStatus !== 'string') return null;
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    cappingStatus: r.cappingStatus,
+    totalQuota: num(r.totalQuota),
+    usedQuota: num(r.usedQuota),
+    cycleStart: num(r.cycleStart),
+    cycleEnd: num(r.cycleEnd),
+  };
 }
 
 function pickHeader(headers: Record<string, string | string[] | undefined>, name: string): string | null {

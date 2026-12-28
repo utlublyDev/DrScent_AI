@@ -355,6 +355,17 @@ model WhatsAppSession {
   phoneNumber     String?               @db.VarChar(20)
   webhookSecret   String?               @db.VarChar(256)
   lastConnectedAt DateTime?
+  /// Compliance error policy: set when WAHA answers 463 (reachout timelock) or 475
+  /// (message capping) or reports a capping warning. Outbound pauses until this time;
+  /// the session itself is never restarted, logged out or re-paired.
+  outboundPausedAt     DateTime?
+  outboundPausedUntil  DateTime?
+  outboundPauseReason  String?               @db.VarChar(32)
+  timelockCount        Int                   @default(0)
+  cappingCount         Int                   @default(0)
+  /// FIRST_WARNING / SECOND_WARNING / CAPPED from WhatsApp's message-capping status.
+  warningLevel         String?               @db.VarChar(24)
+  restrictionUpdatedAt DateTime?
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
