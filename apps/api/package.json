@@ -5,7 +5,7 @@
   "scripts": {
     "build": "nest build",
     "dev": "nest start --watch",
-    "start": "node dist/main.js",
+    "start": "bash ../../scripts/run-api-detached.sh",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

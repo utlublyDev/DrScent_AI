@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleDestroy,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Response } from 'express';
@@ -66,10 +67,16 @@ interface SessionRow {
  *     WhatsApp and echoed back, then reuses the Phase 3 merge.
  */
 @Injectable()
-export class WebchatService {
+export class WebchatService implements OnModuleDestroy {
   private readonly logger = new Logger(WebchatService.name);
   /** How many turns of the visitor's own thread the widget reloads on resume. */
   private static readonly HISTORY_LIMIT = 50;
+  /**
+   * Teardown callbacks for every open SSE stream. Long-lived response timers are the one
+   * thing that can keep the event loop alive after app.close(); without this the process
+   * lingers as a zombie that has already lost its Prisma client and HTTP listener.
+   */
+  private readonly streams = new Set<() => void>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -363,15 +370,41 @@ export class WebchatService {
       }
     };
 
-    const poll = setInterval(() => void tick(), 1_000);
-    const beat = setInterval(() => res.write(': ping\n\n'), 15_000);
+    const streams = this.streams;
     const stop = (): void => {
+      if (!streams.delete(stop)) return;
       clearInterval(poll);
       clearInterval(beat);
-      res.end();
+      if (!res.writableEnded) res.end();
     };
+    const poll = setInterval(() => void tick(), 1_000);
+    const beat = setInterval(() => res.write(': ping\n\n'), 15_000);
+    // Neither timer should ever be the last handle holding the process open.
+    poll.unref?.();
+    beat.unref?.();
+    // Registered before the request-close hook so a shutdown ends the response too: the
+    // browser EventSource reconnects, and the process can actually exit.
+    this.streams.add(stop);
     onClose(stop);
     void tick();
+  }
+
+  /**
+   * Ends every open SSE stream and clears its timers. Runs inside app.close() before the
+   * HTTP server completes shutdown, so SIGTERM no longer leaves a half-dead process whose
+   * Prisma client is gone but whose poll intervals keep firing.
+   */
+  onModuleDestroy(): void {
+    if (this.streams.size === 0) return;
+    this.logger.log(`Closing ${this.streams.size} open webchat stream(s) for shutdown`);
+    for (const stop of [...this.streams]) {
+      try {
+        stop();
+      } catch (err) {
+        this.logger.warn(`Stream teardown failed: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+    this.streams.clear();
   }
 
   // ------------------------------------------------------------- verification

@@ -32,6 +32,12 @@ make verify-phase12   # website channel: session, stream, handoff, OTP link, cro
 
 `make dev` runs the API with watch instead of `start`.
 
+On this machine the API is supervised by the launchd agent `com.drscent.api` (KeepAlive,
+working directory `apps/api`, stdout/stderr → `~/Library/Logs/drscent-api.log`). Do **not**
+start a second `node apps/api/dist/main.js` by hand — it loses the bind to the agent with
+`EADDRINUSE`. `make start` and `make restart` detect the agent and use `launchctl kickstart -k`
+instead; `make stop` boots the agent out. Check it with `launchctl list | grep com.drscent.api`.
+
 ## Endpoints (Phase 1)
 
 | Method | Path | Auth |

@@ -3,7 +3,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose -f infra/docker/docker-compose.yml --env-file .env
 API := http://127.0.0.1:9200
 
-.PHONY: help up down status logs psql redis migrate generate seed build dev start stop test typecheck health verify fresh
+.PHONY: help up down status logs psql redis migrate generate seed build dev start stop restart test typecheck health verify fresh
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -48,8 +48,36 @@ dev: ## run the API with watch
 start: ## run the compiled API
 	@set -a; . ./.env; set +a; npm run start
 
-stop: ## stop the API process listening on 9200
-	@-lsof -tiTCP:9200 -sTCP:LISTEN | xargs -r kill
+stop: ## stop the API: unload the launchd agent if present, else kill whoever holds 9200
+	@if launchctl print gui/$$(id -u)/com.drscent.api >/dev/null 2>&1; then \
+		launchctl bootout gui/$$(id -u)/com.drscent.api 2>/dev/null || true; \
+		echo "stopped launchd agent com.drscent.api"; \
+	fi; \
+	pids=$$(lsof -tiTCP:9200 -sTCP:LISTEN 2>/dev/null); \
+	if [ -n "$$pids" ]; then \
+		kill $$pids 2>/dev/null || true; \
+		for i in 1 2 3 4 5 6 7 8 9 10; do \
+			lsof -tiTCP:9200 -sTCP:LISTEN >/dev/null 2>&1 || break; \
+			sleep 0.3; \
+		done; \
+		left=$$(lsof -tiTCP:9200 -sTCP:LISTEN 2>/dev/null); \
+		if [ -n "$$left" ]; then \
+			echo "stop: port 9200 still held by $$left after SIGTERM -> SIGKILL"; \
+			kill -9 $$left 2>/dev/null || true; \
+			sleep 0.5; \
+		fi; \
+	fi
+
+restart: ## restart the API: launchctl kickstart when supervised (never a second instance), else stop+start
+	@if launchctl print gui/$$(id -u)/com.drscent.api >/dev/null 2>&1; then \
+		launchctl kickstart -k gui/$$(id -u)/com.drscent.api && \
+		for i in $$(seq 1 40); do \
+			if curl -fsS -m 2 http://127.0.0.1:9200/health >/dev/null 2>&1; then echo "API restarted (launchd)"; exit 0; fi; \
+			sleep 0.5; \
+		done; \
+		echo "restart: API did not pass /health within 20s"; exit 1; \
+	else \
+		$(MAKE) stop && $(MAKE) start; fi
 
 test: ## unit tests
 	@npm test
@@ -82,6 +110,18 @@ agent-smoke: ## five scenarios through the supervisor graph (real LLM calls)
 
 verify-phase4: ## supervisor decisions, escalation, guardrail, dry-run
 	@python3 scripts/verify_phase4.py
+
+verify-phase12: ## website channel: session, stream, handoff, OTP link, cross-channel
+	@bash scripts/verify_phase12.sh
+
+verify-phase16: ## RAG knowledge layer: 20-question EN+AR proof (citations, policy, traps)
+	@python3 scripts/verify_phase16_knowledge.py /tmp/p16-knowledge.json
+
+ingest: ## crawl dr-scent.com + catalog PDF -> chunks -> Qdrant (idempotent; resumable)
+	@python3 scripts/ingest_knowledge.py
+
+ingest-crawl: ## only the website crawl step (resumable, respects robots 10s)
+	@python3 scripts/ingest_knowledge.py --crawl-only
 
 fresh: ## drop containers AND volumes, then rebuild from scratch (destroys dev data)
 	@$(COMPOSE) down -v
