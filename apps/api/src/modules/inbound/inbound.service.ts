@@ -16,6 +16,7 @@ import { WebchatService } from '../webchat/webchat.service';
 import { detectLanguageFromText } from '@drscent/ai';
 import { remainingTypingMs, sleep, typingDelayMs } from '../whatsapp/human-pacing';
 import { isOptOutMessage } from '../whatsapp/opt-out';
+import { mayAiAnswer } from './answer-policy';
 
 @Injectable()
 export class InboundService {
@@ -59,7 +60,13 @@ export class InboundService {
       this.logger.log(`Web auto-reply disabled - message ${message.id} stored, waiting for a human`);
       return;
     }
-    if (['HUMAN_ACTIVE', 'WAITING_FOR_HUMAN', 'RESOLVED', 'CLOSED'].includes(conversation.status)) {
+    const humanInThread =
+      conversation.status === 'WAITING_FOR_HUMAN'
+        ? (await this.prisma.db.message.count({
+            where: { tenantId: conversation.tenantId, conversationId: conversation.id, senderType: 'AGENT' },
+          })) > 0
+        : false;
+    if (!mayAiAnswer(conversation.status, humanInThread)) {
       this.logger.log(`Web conversation ${conversation.id} is ${conversation.status} - the AI stays silent`);
       return;
     }
@@ -367,11 +374,7 @@ export class InboundService {
               where: { tenantId: session.tenantId, conversationId: conversation.id, senderType: 'AGENT' },
             })) > 0
           : false;
-      const aiMayAnswer =
-        conversation.status === 'NEW' ||
-        conversation.status === 'AI_ACTIVE' ||
-        conversation.status === 'WAITING_FOR_CUSTOMER' ||
-        (conversation.status === 'WAITING_FOR_HUMAN' && !humanInThread);
+      const aiMayAnswer = mayAiAnswer(conversation.status, humanInThread);
       if (this.config.agentAutoReplyEnabled && appended.created && aiMayAnswer) {
         // "typing..." while the agent composes: without it the customer sits in silence
         // for the length of two model calls and reads it as a dead number.

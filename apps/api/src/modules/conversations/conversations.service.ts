@@ -107,7 +107,15 @@ export class ConversationsService {
           sentAt: message.occurredAt,
         },
       });
-      const updated = await this.touchConversation(conversation, message.occurredAt, 'AI_ACTIVE');
+      // The thread becomes AI_ACTIVE unless a human already owns it or it is parked for a
+      // human (Phase 16B): flipping WAITING_FOR_HUMAN to AI_ACTIVE here erased the "parked"
+      // fact before the answer-policy check could read it, so a thread with a human in it
+      // looked like a normal AI thread.
+      const nextStatus =
+        conversation.status === 'WAITING_FOR_HUMAN' || conversation.status === 'HUMAN_ACTIVE'
+          ? conversation.status
+          : 'AI_ACTIVE';
+      const updated = await this.touchConversation(conversation, message.occurredAt, nextStatus);
       return { message: stored, conversation: updated, created: true };
     } catch (err) {
       if (isUniqueViolation(err)) {
@@ -204,8 +212,14 @@ export class ConversationsService {
           sentAt: at,
         },
       });
-      // Same rule as WhatsApp: the thread becomes AI_ACTIVE unless a human owns it.
-      const updated = await this.touchConversation(conversation, at, 'AI_ACTIVE');
+      // Same rule as WhatsApp (Phase 16B): the thread becomes AI_ACTIVE unless a human owns
+      // it or it is parked for a human - the answer policy needs the real status, not a
+      // pre-flipped AI_ACTIVE.
+      const nextStatus =
+        conversation.status === 'WAITING_FOR_HUMAN' || conversation.status === 'HUMAN_ACTIVE'
+          ? conversation.status
+          : 'AI_ACTIVE';
+      const updated = await this.touchConversation(conversation, at, nextStatus);
       return { message: stored, conversation: updated, created: true };
     } catch (err) {
       if (isUniqueViolation(err)) {
