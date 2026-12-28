@@ -14,6 +14,7 @@ import { MediaService } from '../media/media.service';
 import { WebchatService } from '../webchat/webchat.service';
 import { detectLanguageFromText } from '@drscent/ai';
 import { remainingTypingMs, sleep, typingDelayMs } from '../whatsapp/human-pacing';
+import { isOptOutMessage } from '../whatsapp/opt-out';
 
 @Injectable()
 export class InboundService {
@@ -247,6 +248,28 @@ export class InboundService {
         conversation,
         message: msg,
       });
+
+      // ---- opt-out (compliance rule 7): honor immediately, record it, never message again ----
+      // Checked before the read receipt and before any reply: an opt-out is not answered.
+      if (isOptOutMessage(msg.text)) {
+        await this.recordOptOut(session.tenantId, customer.id, conversation.id, msg.text);
+        await this.prisma.db.conversation.update({
+          where: { id: conversation.id },
+          data: { status: 'CLOSED', closedAt: new Date() },
+        });
+        await this.mark(event.id, 'PROCESSED');
+        this.logger.log(`Customer ${customer.id} opted out of WhatsApp messages - conversation ${conversation.id} closed, no reply sent`);
+        return;
+      }
+
+      // Already opted out and writing again (anything that is not an opt-out word): store
+      // the message for a human to read, but never send anything back.
+      if (customer.optedOutAt) {
+        await this.prisma.db.conversation.update({ where: { id: conversation.id }, data: { status: 'CLOSED' } });
+        await this.mark(event.id, 'PROCESSED');
+        this.logger.log(`Customer ${customer.id} is opted out - inbound message stored, no reply sent`);
+        return;
+      }
 
       // Blue ticks as soon as the message is ours, so the customer sees it was received
       // while the model is still composing. Cosmetic: a failure must never lose a message.
@@ -487,6 +510,44 @@ export class InboundService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Records an opt-out on the customer row (once) and journals it. `optedOutAt` is the
+   * permanent fact every outbound path reads; `optOutReason` keeps the keyword for audit.
+   */
+  private async recordOptOut(
+    tenantId: string,
+    customerId: string,
+    conversationId: string,
+    text: string | null,
+  ): Promise<void> {
+    const keyword = (text ?? '').trim().slice(0, 64);
+    const existing = await this.prisma.db.customer.findUnique({
+      where: { id: customerId },
+      select: { optedOutAt: true },
+    });
+    if (!existing?.optedOutAt) {
+      await this.prisma.db.customer.update({
+        where: { id: customerId },
+        data: { optedOutAt: new Date(), optOutReason: keyword || null },
+      });
+    }
+    await this.prisma.db.auditLog
+      .create({
+        data: {
+          tenantId,
+          actorType: 'CUSTOMER',
+          actorId: customerId,
+          action: 'customer.opted_out',
+          resourceType: 'conversation',
+          resourceId: conversationId,
+          metadata: { channel: 'whatsapp', keyword, alreadyOptedOut: Boolean(existing?.optedOutAt) },
+        },
+      })
+      .catch((err: unknown) =>
+        this.logger.warn(`Audit write failed for opt-out: ${err instanceof Error ? err.message : err}`),
+      );
   }
 
   /**

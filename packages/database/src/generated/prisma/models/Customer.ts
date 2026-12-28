@@ -36,6 +36,8 @@ export type CustomerMinAggregateOutputType = {
   emailVerifiedAt: Date | null
   preferredLanguage: string | null
   status: $Enums.CustomerStatus | null
+  optedOutAt: Date | null
+  optOutReason: string | null
   notes: string | null
   registeredAt: Date | null
   lastInteractionAt: Date | null
@@ -56,6 +58,8 @@ export type CustomerMaxAggregateOutputType = {
   emailVerifiedAt: Date | null
   preferredLanguage: string | null
   status: $Enums.CustomerStatus | null
+  optedOutAt: Date | null
+  optOutReason: string | null
   notes: string | null
   registeredAt: Date | null
   lastInteractionAt: Date | null
@@ -76,6 +80,8 @@ export type CustomerCountAggregateOutputType = {
   emailVerifiedAt: number
   preferredLanguage: number
   status: number
+  optedOutAt: number
+  optOutReason: number
   tags: number
   notes: number
   registeredAt: number
@@ -99,6 +105,8 @@ export type CustomerMinAggregateInputType = {
   emailVerifiedAt?: true
   preferredLanguage?: true
   status?: true
+  optedOutAt?: true
+  optOutReason?: true
   notes?: true
   registeredAt?: true
   lastInteractionAt?: true
@@ -119,6 +127,8 @@ export type CustomerMaxAggregateInputType = {
   emailVerifiedAt?: true
   preferredLanguage?: true
   status?: true
+  optedOutAt?: true
+  optOutReason?: true
   notes?: true
   registeredAt?: true
   lastInteractionAt?: true
@@ -139,6 +149,8 @@ export type CustomerCountAggregateInputType = {
   emailVerifiedAt?: true
   preferredLanguage?: true
   status?: true
+  optedOutAt?: true
+  optOutReason?: true
   tags?: true
   notes?: true
   registeredAt?: true
@@ -233,6 +245,8 @@ export type CustomerGroupByOutputType = {
   emailVerifiedAt: Date | null
   preferredLanguage: string
   status: $Enums.CustomerStatus
+  optedOutAt: Date | null
+  optOutReason: string | null
   tags: string[]
   notes: string | null
   registeredAt: Date
@@ -275,6 +289,8 @@ export type CustomerWhereInput = {
   emailVerifiedAt?: Prisma.DateTimeNullableFilter<"Customer"> | Date | string | null
   preferredLanguage?: Prisma.StringFilter<"Customer"> | string
   status?: Prisma.EnumCustomerStatusFilter<"Customer"> | $Enums.CustomerStatus
+  optedOutAt?: Prisma.DateTimeNullableFilter<"Customer"> | Date | string | null
+  optOutReason?: Prisma.StringNullableFilter<"Customer"> | string | null
   tags?: Prisma.StringNullableListFilter<"Customer">
   notes?: Prisma.StringNullableFilter<"Customer"> | string | null
   registeredAt?: Prisma.DateTimeFilter<"Customer"> | Date | string
@@ -302,6 +318,8 @@ export type CustomerOrderByWithRelationInput = {
   emailVerifiedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   preferredLanguage?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  optedOutAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  optOutReason?: Prisma.SortOrderInput | Prisma.SortOrder
   tags?: Prisma.SortOrder
   notes?: Prisma.SortOrderInput | Prisma.SortOrder
   registeredAt?: Prisma.SortOrder
@@ -333,6 +351,8 @@ export type CustomerWhereUniqueInput = Prisma.AtLeast<{
   emailVerifiedAt?: Prisma.DateTimeNullableFilter<"Customer"> | Date | string | null
   preferredLanguage?: Prisma.StringFilter<"Customer"> | string
   status?: Prisma.EnumCustomerStatusFilter<"Customer"> | $Enums.CustomerStatus
+  optedOutAt?: Prisma.DateTimeNullableFilter<"Customer"> | Date | string | null
+  optOutReason?: Prisma.StringNullableFilter<"Customer"> | string | null
   tags?: Prisma.StringNullableListFilter<"Customer">
   notes?: Prisma.StringNullableFilter<"Customer"> | string | null
   registeredAt?: Prisma.DateTimeFilter<"Customer"> | Date | string
@@ -360,6 +380,8 @@ export type CustomerOrderByWithAggregationInput = {
   emailVerifiedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   preferredLanguage?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  optedOutAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  optOutReason?: Prisma.SortOrderInput | Prisma.SortOrder
   tags?: Prisma.SortOrder
   notes?: Prisma.SortOrderInput | Prisma.SortOrder
   registeredAt?: Prisma.SortOrder
@@ -387,6 +409,8 @@ export type CustomerScalarWhereWithAggregatesInput = {
   emailVerifiedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Customer"> | Date | string | null
   preferredLanguage?: Prisma.StringWithAggregatesFilter<"Customer"> | string
   status?: Prisma.EnumCustomerStatusWithAggregatesFilter<"Customer"> | $Enums.CustomerStatus
+  optedOutAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Customer"> | Date | string | null
+  optOutReason?: Prisma.StringNullableWithAggregatesFilter<"Customer"> | string | null
   tags?: Prisma.StringNullableListFilter<"Customer">
   notes?: Prisma.StringNullableWithAggregatesFilter<"Customer"> | string | null
   registeredAt?: Prisma.DateTimeWithAggregatesFilter<"Customer"> | Date | string
@@ -407,6 +431,8 @@ export type CustomerCreateInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -434,6 +460,8 @@ export type CustomerUncheckedCreateInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -459,6 +487,8 @@ export type CustomerUpdateInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -486,6 +516,8 @@ export type CustomerUncheckedUpdateInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -512,6 +544,8 @@ export type CustomerCreateManyInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -532,6 +566,8 @@ export type CustomerUpdateManyMutationInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -553,6 +589,8 @@ export type CustomerUncheckedUpdateManyInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -597,6 +635,8 @@ export type CustomerCountOrderByAggregateInput = {
   emailVerifiedAt?: Prisma.SortOrder
   preferredLanguage?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  optedOutAt?: Prisma.SortOrder
+  optOutReason?: Prisma.SortOrder
   tags?: Prisma.SortOrder
   notes?: Prisma.SortOrder
   registeredAt?: Prisma.SortOrder
@@ -618,6 +658,8 @@ export type CustomerMaxOrderByAggregateInput = {
   emailVerifiedAt?: Prisma.SortOrder
   preferredLanguage?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  optedOutAt?: Prisma.SortOrder
+  optOutReason?: Prisma.SortOrder
   notes?: Prisma.SortOrder
   registeredAt?: Prisma.SortOrder
   lastInteractionAt?: Prisma.SortOrder
@@ -638,6 +680,8 @@ export type CustomerMinOrderByAggregateInput = {
   emailVerifiedAt?: Prisma.SortOrder
   preferredLanguage?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  optedOutAt?: Prisma.SortOrder
+  optOutReason?: Prisma.SortOrder
   notes?: Prisma.SortOrder
   registeredAt?: Prisma.SortOrder
   lastInteractionAt?: Prisma.SortOrder
@@ -798,6 +842,8 @@ export type CustomerCreateWithoutTenantInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -823,6 +869,8 @@ export type CustomerUncheckedCreateWithoutTenantInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -878,6 +926,8 @@ export type CustomerScalarWhereInput = {
   emailVerifiedAt?: Prisma.DateTimeNullableFilter<"Customer"> | Date | string | null
   preferredLanguage?: Prisma.StringFilter<"Customer"> | string
   status?: Prisma.EnumCustomerStatusFilter<"Customer"> | $Enums.CustomerStatus
+  optedOutAt?: Prisma.DateTimeNullableFilter<"Customer"> | Date | string | null
+  optOutReason?: Prisma.StringNullableFilter<"Customer"> | string | null
   tags?: Prisma.StringNullableListFilter<"Customer">
   notes?: Prisma.StringNullableFilter<"Customer"> | string | null
   registeredAt?: Prisma.DateTimeFilter<"Customer"> | Date | string
@@ -898,6 +948,8 @@ export type CustomerCreateWithoutPreferencesInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -924,6 +976,8 @@ export type CustomerUncheckedCreateWithoutPreferencesInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -964,6 +1018,8 @@ export type CustomerUpdateWithoutPreferencesInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -990,6 +1046,8 @@ export type CustomerUncheckedUpdateWithoutPreferencesInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1014,6 +1072,8 @@ export type CustomerCreateWithoutMemoriesInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -1040,6 +1100,8 @@ export type CustomerUncheckedCreateWithoutMemoriesInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -1080,6 +1142,8 @@ export type CustomerUpdateWithoutMemoriesInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1106,6 +1170,8 @@ export type CustomerUncheckedUpdateWithoutMemoriesInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1130,6 +1196,8 @@ export type CustomerCreateWithoutEmailChallengesInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -1156,6 +1224,8 @@ export type CustomerUncheckedCreateWithoutEmailChallengesInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -1196,6 +1266,8 @@ export type CustomerUpdateWithoutEmailChallengesInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1222,6 +1294,8 @@ export type CustomerUncheckedUpdateWithoutEmailChallengesInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1246,6 +1320,8 @@ export type CustomerCreateWithoutWebSessionsInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -1272,6 +1348,8 @@ export type CustomerUncheckedCreateWithoutWebSessionsInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -1312,6 +1390,8 @@ export type CustomerUpdateWithoutWebSessionsInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1338,6 +1418,8 @@ export type CustomerUncheckedUpdateWithoutWebSessionsInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1362,6 +1444,8 @@ export type CustomerCreateWithoutConversationsInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -1388,6 +1472,8 @@ export type CustomerUncheckedCreateWithoutConversationsInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -1428,6 +1514,8 @@ export type CustomerUpdateWithoutConversationsInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1454,6 +1542,8 @@ export type CustomerUncheckedUpdateWithoutConversationsInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1478,6 +1568,8 @@ export type CustomerCreateManyTenantInput = {
   emailVerifiedAt?: Date | string | null
   preferredLanguage?: string
   status?: $Enums.CustomerStatus
+  optedOutAt?: Date | string | null
+  optOutReason?: string | null
   tags?: Prisma.CustomerCreatetagsInput | string[]
   notes?: string | null
   registeredAt?: Date | string
@@ -1498,6 +1590,8 @@ export type CustomerUpdateWithoutTenantInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1523,6 +1617,8 @@ export type CustomerUncheckedUpdateWithoutTenantInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1548,6 +1644,8 @@ export type CustomerUncheckedUpdateManyWithoutTenantInput = {
   emailVerifiedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   preferredLanguage?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  optedOutAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  optOutReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.CustomerUpdatetagsInput | string[]
   notes?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   registeredAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1636,6 +1734,8 @@ export type CustomerSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   emailVerifiedAt?: boolean
   preferredLanguage?: boolean
   status?: boolean
+  optedOutAt?: boolean
+  optOutReason?: boolean
   tags?: boolean
   notes?: boolean
   registeredAt?: boolean
@@ -1664,6 +1764,8 @@ export type CustomerSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   emailVerifiedAt?: boolean
   preferredLanguage?: boolean
   status?: boolean
+  optedOutAt?: boolean
+  optOutReason?: boolean
   tags?: boolean
   notes?: boolean
   registeredAt?: boolean
@@ -1686,6 +1788,8 @@ export type CustomerSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   emailVerifiedAt?: boolean
   preferredLanguage?: boolean
   status?: boolean
+  optedOutAt?: boolean
+  optOutReason?: boolean
   tags?: boolean
   notes?: boolean
   registeredAt?: boolean
@@ -1708,6 +1812,8 @@ export type CustomerSelectScalar = {
   emailVerifiedAt?: boolean
   preferredLanguage?: boolean
   status?: boolean
+  optedOutAt?: boolean
+  optOutReason?: boolean
   tags?: boolean
   notes?: boolean
   registeredAt?: boolean
@@ -1717,7 +1823,7 @@ export type CustomerSelectScalar = {
   deletedAt?: boolean
 }
 
-export type CustomerOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "tenantId" | "identityKey" | "identityKind" | "normalizedPhone" | "waIdentity" | "fullName" | "email" | "emailVerifiedAt" | "preferredLanguage" | "status" | "tags" | "notes" | "registeredAt" | "lastInteractionAt" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["customer"]>
+export type CustomerOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "tenantId" | "identityKey" | "identityKind" | "normalizedPhone" | "waIdentity" | "fullName" | "email" | "emailVerifiedAt" | "preferredLanguage" | "status" | "optedOutAt" | "optOutReason" | "tags" | "notes" | "registeredAt" | "lastInteractionAt" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["customer"]>
 export type CustomerInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   tenant?: boolean | Prisma.TenantDefaultArgs<ExtArgs>
   preferences?: boolean | Prisma.Customer$preferencesArgs<ExtArgs>
@@ -1769,6 +1875,15 @@ export type $CustomerPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     emailVerifiedAt: Date | null
     preferredLanguage: string
     status: $Enums.CustomerStatus
+    /**
+     * Compliance rule 7: set the moment the customer sends STOP/إيقاف. Recorded once and
+     * never cleared by inbound traffic; no outbound may be sent to this customer again.
+     */
+    optedOutAt: Date | null
+    /**
+     * The exact keyword/message that triggered the opt-out, for the audit trail.
+     */
+    optOutReason: string | null
     tags: string[]
     notes: string | null
     registeredAt: Date
@@ -2216,6 +2331,8 @@ export interface CustomerFieldRefs {
   readonly emailVerifiedAt: Prisma.FieldRef<"Customer", 'DateTime'>
   readonly preferredLanguage: Prisma.FieldRef<"Customer", 'String'>
   readonly status: Prisma.FieldRef<"Customer", 'CustomerStatus'>
+  readonly optedOutAt: Prisma.FieldRef<"Customer", 'DateTime'>
+  readonly optOutReason: Prisma.FieldRef<"Customer", 'String'>
   readonly tags: Prisma.FieldRef<"Customer", 'String[]'>
   readonly notes: Prisma.FieldRef<"Customer", 'String'>
   readonly registeredAt: Prisma.FieldRef<"Customer", 'DateTime'>

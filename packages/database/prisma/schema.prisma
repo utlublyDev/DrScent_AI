@@ -198,6 +198,11 @@ model Customer {
   emailVerifiedAt    DateTime?
   preferredLanguage  String         @default("ar") @db.VarChar(8)
   status             CustomerStatus @default(ACTIVE)
+  /// Compliance rule 7: set the moment the customer sends STOP/إيقاف. Recorded once and
+  /// never cleared by inbound traffic; no outbound may be sent to this customer again.
+  optedOutAt         DateTime?
+  /// The exact keyword/message that triggered the opt-out, for the audit trail.
+  optOutReason       String?        @db.VarChar(64)
   tags               String[]       @default([])
   notes              String?
   registeredAt       DateTime       @default(now())
@@ -216,6 +221,7 @@ model Customer {
   @@unique([tenantId, identityKey])
   @@index([tenantId, normalizedPhone])
   @@index([tenantId, status])
+  @@index([tenantId, optedOutAt])
   @@index([tenantId, lastInteractionAt])
 }
 

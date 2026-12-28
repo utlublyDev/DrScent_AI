@@ -6,6 +6,7 @@ import { SessionsService } from './sessions.service';
 import { WhatsappService } from './whatsapp.service';
 import { WhatsappController } from './whatsapp.controller';
 import { PresenceService } from './presence.service';
+import { OutboundGuardService } from './outbound-guard.service';
 
 @Module({
   imports: [ConversationsModule],
@@ -14,6 +15,7 @@ import { PresenceService } from './presence.service';
     SessionsService,
     WhatsappService,
     PresenceService,
+    OutboundGuardService,
     {
       // One env var decides the provider; nothing outside this factory knows which one.
       provide: WHATSAPP_PROVIDER,
@@ -28,6 +30,6 @@ import { PresenceService } from './presence.service';
       },
     },
   ],
-  exports: [WHATSAPP_PROVIDER, WhatsappService, SessionsService, PresenceService],
+  exports: [WHATSAPP_PROVIDER, WhatsappService, SessionsService, PresenceService, OutboundGuardService],
 })
 export class WhatsappModule {}

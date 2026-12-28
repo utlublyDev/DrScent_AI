@@ -127,6 +127,8 @@ export const CustomerScalarFieldEnum = {
   emailVerifiedAt: 'emailVerifiedAt',
   preferredLanguage: 'preferredLanguage',
   status: 'status',
+  optedOutAt: 'optedOutAt',
+  optOutReason: 'optOutReason',
   tags: 'tags',
   notes: 'notes',
   registeredAt: 'registeredAt',

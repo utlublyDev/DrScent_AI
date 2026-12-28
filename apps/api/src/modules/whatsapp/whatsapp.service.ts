@@ -5,6 +5,7 @@ import { AppConfig } from '../../config/app-config.service';
 import { ConversationsService } from '../conversations/conversations.service';
 import { SessionsService } from './sessions.service';
 import { isNoLidUserError, normalizeChatId, resolveOutboundAddress, type OutboundAddress } from './outbound-address';
+import { OutboundGuardService } from './outbound-guard.service';
 
 export interface SendTextCommand {
   tenantId: string;
@@ -25,6 +26,7 @@ export class WhatsappService {
     private readonly config: AppConfig,
     private readonly sessions: SessionsService,
     private readonly conversations: ConversationsService,
+    private readonly guard: OutboundGuardService,
   ) {}
 
   async providerSessions(): Promise<SessionSnapshot[]> {
@@ -106,6 +108,9 @@ export class WhatsappService {
     senderType: 'AI' | 'AGENT' | 'SYSTEM';
     senderUserId: string | null;
   }): Promise<{ messageId: string; providerMessageId: string | null; status: string }> {
+    // Compliance gate (opt-out, caps, restriction): checked before anything leaves.
+    await this.guard.assertCanSend({ tenantId: input.tenantId, conversationId: input.conversationId });
+
     // 1) Talk to the provider FIRST. Only a provider failure means "not sent".
     let result;
     try {
@@ -166,6 +171,7 @@ export class WhatsappService {
     if (!conversation) {
       throw new BadRequestException({ code: 'CONVERSATION_NOT_FOUND', message: 'Conversation not found in this tenant' });
     }
+    await this.guard.assertCanSend({ tenantId: input.tenantId, conversationId: conversation.id });
     const address = resolveOutboundAddress(conversation.customer);
     if (!address) {
       throw new BadRequestException({ code: 'INVALID_CHAT_ID', message: 'Conversation has no usable WhatsApp address' });
